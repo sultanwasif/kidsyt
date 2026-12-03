@@ -25,7 +25,7 @@ HOW IT WORKS
 • Your kids see only what's on your list
 
 FOR PARENTS
-• No search box and no surprise recommendations on the TV
+• No YouTube search and no surprise recommendations on the TV: the search box only finds videos you approved
 • Block words such as "horror" or "GTA": matching videos are hidden automatically
 • Hide Shorts and very short clips
 • Daily screen-time limit that works across every device in the family
