@@ -25,3 +25,6 @@ tv-android/keystore.properties
 
 # Local Claude Code settings
 .claude/
+
+# LG webOS app: packaged .ipk
+tv-webos/dist/

@@ -139,3 +139,7 @@ write('store/amazon/icon-114.png', 114, 114, iconPx);
 write('store/amazon/icon-512.png', 512, 512, iconPx);
 write('store/amazon/firetv-icon-1280x720.png', 1280, 720, bannerPx);
 write('store/amazon/background-1920x1080.png', 1920, 1080, backgroundPx);
+// LG webOS app (tv-webos/app): launcher icons and the splash screen shown while it starts
+write('tv-webos/app/icon.png', 80, 80, iconPx);
+write('tv-webos/app/largeIcon.png', 130, 130, iconPx);
+write('tv-webos/app/splash.png', 1920, 1080, bannerPx);

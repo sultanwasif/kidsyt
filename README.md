@@ -122,6 +122,46 @@ updates can't be installed over the old app. Artwork: `node tools/make-icons.mjs
 
 ---
 
+## 5. LG TV app (webOS)
+
+LG TVs can't install the Android APK. `tv-webos/app/` is a small webOS app (`appinfo.json`, icons and a launcher
+`index.html`) that checks the internet connection and then opens `https://tv.ehfservices.com/tv-app`, the same page
+the Android app shows. That page handles the LG remote itself: arrows and OK, Back (key 461) closes the player or
+the PIN pad and **exits the app from the home screen**, play/pause/stop/⏩/⏪ work, and the Magic Remote pointer
+focuses whatever it hovers. It runs on webOS 5 and newer (LG TVs from 2020 on).
+
+Unlike the Android app, it can't block other websites at the app level. The TV page has no links that lead out of
+Hassle Free TV, so in practice the kid stays on it.
+
+**Tools** (once, Windows): `npm install -g @webos-tools/cli` (or put `npx -p @webos-tools/cli` in front of each command).
+
+**Test on your own LG TV (Developer Mode)**
+1. Create an account at [webostv.developer.lge.com](https://webostv.developer.lge.com) (free).
+2. On the TV: LG Content Store → search **Developer Mode** → install, open, sign in with that account →
+   **Dev Mode Status: ON** (the TV restarts) → open it again → **Key Server: ON**. Note the IP and passphrase it shows.
+   The laptop and TV must be on the same Wi-Fi/network.
+3. On the laptop:
+   ```powershell
+   ares-setup-device                         # Add → name: lgtv, IP from the TV, port 9922, user prisoner
+   ares-novacom --device lgtv --getkey       # enter the passphrase shown on the TV
+   ares-package tv-webos\app -o tv-webos\dist
+   ares-install --device lgtv tv-webos\dist\com.ehfservices.hasslefreetv_1.0.0_all.ipk
+   ares-launch --device lgtv com.ehfservices.hasslefreetv
+   ```
+4. Hassle Free TV is now in the TV's app list. Link it with a code exactly as on Fire TV (step 4 above).
+5. Debug: `ares-inspect --device lgtv --app com.ehfservices.hasslefreetv --open` opens Chrome DevTools for the app.
+
+Dev Mode lasts 1000 hours (shown in the Developer Mode app). Extend it with **Extend** there or
+`ares-extend-dev --device lgtv`. When it runs out, sideloaded apps are removed.
+
+**New version:** bump `version` in `tv-webos/app/appinfo.json` (e.g. 1.0.1), package, install. Changes to
+`public/tv-app.html` need no new app: they go live with the server.
+
+**For everyone:** submit the `.ipk` in the LG Seller Lounge ([seller.lgappstv.com](https://seller.lgappstv.com))
+as a web app, with the privacy policy URL, screenshots and the icons from `tv-webos/app/`.
+
+---
+
 ## How it works
 
 | Feature | Where |

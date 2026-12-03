@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hassle Free TV</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1446;color:#fff;font-family:sans-serif}
+  body{display:flex;align-items:center;justify-content:center;text-align:center}
+  h1{font-size:4vw;margin:0 0 1vw}
+  p{font-size:2vw;color:#c9c3ff;margin:0}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div id="loading"><p>Loading Hassle Free TV&hellip;</p></div>
+<div id="offline" class="hidden"><h1>No internet connection</h1><p>Hassle Free TV will try again in a few seconds&hellip;</p></div>
+<script>
+/* Hassle Free TV for LG webOS: a launcher that opens the TV page on the server.
+ * The page (public/tv-app.html) does the remote handling itself and closes the app when Back is pressed on its home screen. */
+var START = 'https://tv.ehfservices.com/tv-app';
+
+function go() {
+  // Check that the server can be reached first, so an offline TV shows a friendly message and retries.
+  // (An image, not XHR: the app runs from file://, and images load cross-origin without CORS.)
+  var img = new Image(), done = false;
+  function fail() {
+    if (done) return; done = true;
+    document.getElementById('loading').className = 'hidden';
+    document.getElementById('offline').className = '';
+    setTimeout(go, 8000);
+  }
+  var t = setTimeout(fail, 10000);
+  img.onload = function () { if (done) return; done = true; clearTimeout(t); location.replace(START); };
+  img.onerror = function () { clearTimeout(t); fail(); };
+  img.src = 'https://tv.ehfservices.com/icons/favicon-32.png?t=' + Date.now();
+}
+
+// Back pressed while offline: leave the app.
+document.addEventListener('keydown', function (e) { if (e.keyCode === 461) window.close(); });
+go();
+</script>
+</body>
+</html>
