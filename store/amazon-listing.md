@@ -69,7 +69,7 @@ served at tv.ehfservices.com/apk). Amazon re-signs it with its own key; that's n
 - Daily screen-time limit and 7-day watch history, protected by a parent PIN
 - Link your TV in seconds with a short code from your phone
 
-**Keywords**: kids, parental control, safe videos, family, screen time, youtube channels, children
+**Keywords** (no other brands, e.g. not "youtube": Amazon rejects trademarks in keywords): kids, parental controls, kids videos, safe videos, family, children, screen time, time limit, kid safe, approved channels, playlists, parent PIN
 
 **Images** (all ready in `store/`)
 | Amazon field | File |
