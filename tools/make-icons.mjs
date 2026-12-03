@@ -143,3 +143,5 @@ write('store/amazon/background-1920x1080.png', 1920, 1080, backgroundPx);
 write('tv-webos/app/icon.png', 80, 80, iconPx);
 write('tv-webos/app/largeIcon.png', 130, 130, iconPx);
 write('tv-webos/app/splash.png', 1920, 1080, bannerPx);
+// LG Content Store (Seller Lounge): 400×400 store icon (screenshots: store/screenshots-tv/, splash: tv-webos/app/splash.png)
+write('store/lg/icon-400.png', 400, 400, iconPx);
