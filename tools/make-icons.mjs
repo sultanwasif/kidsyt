@@ -145,3 +145,15 @@ write('tv-webos/app/largeIcon.png', 130, 130, iconPx);
 write('tv-webos/app/splash.png', 1920, 1080, bannerPx);
 // LG Content Store (Seller Lounge): 400×400 store icon (screenshots: store/screenshots-tv/, splash: tv-webos/app/splash.png)
 write('store/lg/icon-400.png', 400, 400, iconPx);
+// JioStore (STB): app icon is a 320×180 banner; recommendation icon is a 360×442 poster (icon above the name)
+const posterPx = (W, H) => (px, py) => {
+  const s = Math.min(W / 360, H / 442), x = (px - (W - 360 * s) / 2) / s, y = (py - (H - 442 * s) / 2) / s;
+  const ix = (x - 50) / 260, iy = (y - 22) / 260;             // icon at the top
+  if (ix >= 0 && ix <= 1 && iy >= 0 && iy <= 1) { const c = tv(ix, iy); if (c) return c; }
+  if (text(x, y, 'HASSLE', 65, 300, 30, 48, 10, 6)) return WHITE;
+  if (text(x, y, 'FREE TV', 45, 372, 30, 48, 10, 6)) return YEL;
+  return bg(py / H);
+};
+write('store/jio/app-icon-320x180.png', 320, 180, bannerPx);
+write('store/jio/recommendation-360x442.png', 360, 442, posterPx);
+write('store/jio/carousel-1920x720.png', 1920, 720, bannerPx);
