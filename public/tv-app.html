@@ -169,7 +169,13 @@ function focusEl(e) {
   if (!e) return;
   e.focus({ preventScroll: true });
   e.scrollIntoView({ block: e.classList.contains('card') ? 'center' : 'nearest', inline: 'nearest' });
-  if (e.classList.contains('chip') || e.closest('header')) window.scrollTo({ top: 0 });
+  const bar = e.closest('.chips');
+  if (bar) {   // some TV browsers (e.g. Jio's) don't scroll the channel bar sideways by themselves
+    const b = bar.getBoundingClientRect(), r = e.getBoundingClientRect(), pad = 60;
+    if (r.right > b.right - pad) bar.scrollLeft += r.right - b.right + pad;
+    else if (r.left < b.left + pad) bar.scrollLeft -= b.left - r.left + pad;
+  }
+  if (e.classList.contains('chip') || e.closest('header')) window.scrollTo(0, 0);
 }
 function move(dir) {
   const els = focusables(), cur = document.activeElement;
