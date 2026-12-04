@@ -182,12 +182,14 @@ function focusEl(e) {
   e.focus({ preventScroll: true });
   e.scrollIntoView({ block: e.classList.contains('card') ? 'center' : 'nearest', inline: 'nearest' });
   const bar = e.closest('.chips');
-  if (bar) {   // some TV browsers (e.g. Jio's) don't scroll the channel bar sideways by themselves
-    const b = bar.getBoundingClientRect(), r = e.getBoundingClientRect(), pad = 60;
-    if (r.right > b.right - pad) bar.scrollLeft += r.right - b.right + pad;
-    else if (r.left < b.left + pad) bar.scrollLeft -= b.left - r.left + pad;
-  }
+  if (bar) scrollChips(bar, e, 60);
   if (e.classList.contains('chip') || e.closest('header')) window.scrollTo(0, 0);
+}
+// Some TV browsers (e.g. Jio's) don't scroll the channel bar sideways by themselves: bring chip e (plus pad px) into view.
+function scrollChips(bar, e, pad) {
+  const b = bar.getBoundingClientRect(), r = e.getBoundingClientRect();
+  if (r.right > b.right - pad) bar.scrollLeft += r.right - b.right + pad;
+  else if (r.left < b.left + pad) bar.scrollLeft -= b.left - r.left + pad;
 }
 function move(dir) {
   const els = focusables(), cur = document.activeElement;
@@ -218,7 +220,7 @@ document.addEventListener('keydown', e => {
   if (DIRS[k]) { e.preventDefault(); move(DIRS[k]); return; }
   if (isBack(k)) {
     if (k === 'Backspace' && typing()) return;
-    if (kytBack()) e.preventDefault();
+    if (kytBack()) { e.preventDefault(); backByKey = Date.now(); }
     else if (WEBOS) { e.preventDefault(); kytPause(); window.close(); }   // home screen: leave the app
   }
 });
@@ -226,7 +228,26 @@ document.addEventListener('keydown', e => {
 document.addEventListener('mouseover', e => {
   const f = e.target.closest && e.target.closest('.f');
   if (f && f !== document.activeElement && f.tagName !== 'INPUT' && focusables().includes(f)) f.focus({ preventScroll: true });
+  // Pointer on a channel near the edge of the bar: slide the bar so the next channels come into view
+  // (only when the pointer really moved: after a scroll the browser reports a new chip under the still pointer)
+  const bar = f && f.closest('.chips'), at = e.clientX + ',' + e.clientY;
+  if (bar && at !== chipPtr) { chipPtr = at; scrollChips(bar, f, f.getBoundingClientRect().width + 60); }
 });
+let chipPtr = '';
+// In an ordinary browser (JioSphere etc.) the remote's Back button goes back in browser history and would leave this page.
+// Keep one extra history entry: Back then closes the video / menu like in the apps, and only leaves from the home screen.
+let backByKey = 0;
+if (!native && !WEBOS && window.history && history.pushState) {
+  // Added on the first key / click: Chrome ignores history entries added before the user has touched the page.
+  const arm = () => { document.removeEventListener('keydown', arm, true); document.removeEventListener('mousedown', arm, true);
+    history.pushState({ kyt: 1 }, ''); };
+  document.addEventListener('keydown', arm, true); document.addEventListener('mousedown', arm, true);
+  window.addEventListener('popstate', () => {
+    if (Date.now() - backByKey < 500) { history.pushState({ kyt: 1 }, ''); return; }   // the keydown handler already did it
+    if (kytBack()) history.pushState({ kyt: 1 }, '');
+    else history.back();                                                                // home screen: really leave
+  });
+}
 // Called by the Android TV app when Back is pressed (the webOS app gets the key event above). Returns true if handled; false lets the app exit.
 window.kytBack = function () {
   if (!$('#pin').classList.contains('hidden')) { if (pinCancel) pinCancel(); return true; }
