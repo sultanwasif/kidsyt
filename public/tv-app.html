@@ -88,6 +88,11 @@
   #pbar{position:absolute;left:0;right:0;top:0;padding:1.6rem 4rem;background:linear-gradient(#000c,#0000);font-size:1.6rem;
     font-weight:700;transition:opacity .4s;pointer-events:none}
   #pbar small{display:block;font-size:1.1rem;color:#ddd;font-weight:400;margin-top:.4rem}
+  /* our own progress line: browsers whose arrows move a mouse pointer (JioSphere) click it to jump forward / back */
+  #pseek{position:absolute;left:4rem;right:4rem;bottom:1.6rem;padding:1.2rem 0;cursor:pointer;transition:opacity .4s}
+  #ptrack{height:.8rem;background:#ffffff40;border-radius:1rem;overflow:hidden}
+  #pfill{height:100%;width:0;background:var(--accent)}
+  #pseek:hover #ptrack{height:1.2rem}
   #psink{position:absolute;width:1px;height:1px;opacity:0}
   #toast{position:fixed;left:50%;bottom:3rem;transform:translateX(-50%);background:var(--accent);color:#222;font-weight:800;
     padding:1rem 2rem;border-radius:999px;z-index:40;font-size:1.4rem}
@@ -107,6 +112,7 @@
 <div id="pw" class="hidden"><div id="player"></div>
   <div id="pcover" class="hidden"><b>⏸</b><span>Paused</span><small>Press OK to keep watching · Back = choose another video</small></div>
   <div id="pbar"><span id="ptitle"></span><small>OK = pause / play · ◀ ▶ = skip 10 s · Back = choose another video</small></div>
+  <div id="pseek"><div id="ptrack"><div id="pfill"></div></div></div>
   <button id="psink" class="f" aria-hidden="true"></button></div>
 <div id="pin" class="hidden"></div>
 <div id="toast" class="hidden"></div>
@@ -264,9 +270,16 @@ window.onYouTubeIframeAPIReady = () => ytReady();
 (() => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); })();
 let player = null, barTimer = null;
 function showBar() {
-  $('#pbar').style.opacity = 1; clearTimeout(barTimer);
-  barTimer = setTimeout(() => { if (playing) $('#pbar').style.opacity = 0; }, 4000);
+  $('#pbar').style.opacity = $('#pseek').style.opacity = 1; clearTimeout(barTimer); drawSeek();
+  barTimer = setTimeout(() => { if (playing) $('#pbar').style.opacity = $('#pseek').style.opacity = 0; }, 4000);
 }
+function drawSeek() {
+  try {
+    const d = player && player.getDuration ? player.getDuration() : 0;
+    $('#pfill').style.width = d ? Math.min(100, player.getCurrentTime() / d * 100) + '%' : '0';
+  } catch (e) {}
+}
+setInterval(() => { if (!$('#pw').classList.contains('hidden')) drawSeek(); }, 1000);
 async function play(v) {
   if (!v) return;
   if (timeUp()) return renderTimesUp();
@@ -299,6 +312,16 @@ function togglePlay() {
 }
 // Magic Remote pointer click on the video: pause / play
 $('#pw').addEventListener('click', () => { showBar(); togglePlay(); $('#psink').focus(); });
+// Pointer click on the progress line: jump to that spot instead of pausing
+$('#pseek').addEventListener('click', e => {
+  e.stopPropagation(); $('#psink').focus();
+  if (!player || !player.getDuration || !player.getDuration()) return;
+  const r = $('#ptrack').getBoundingClientRect();
+  player.seekTo(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * player.getDuration(), true);
+  setTimeout(showBar, 300);
+});
+let lastMove = 0;   // moving the pointer shows the title and progress line
+$('#pw').addEventListener('mousemove', () => { const t = Date.now(); if (t - lastMove > 500) { lastMove = t; showBar(); } });
 function playerKey(e) {
   const k = keyOf(e); e.preventDefault(); showBar();
   if (!player || !player.getPlayerState) return;
