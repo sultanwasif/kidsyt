@@ -79,7 +79,12 @@
   /* Player */
   #pw{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;z-index:20}
   #player{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
-  .webos #player{pointer-events:none}               /* Magic Remote clicks go to #pw, so focus never moves into the iframe */
+  #player{pointer-events:none}       /* clicks go to #pw: nothing inside YouTube's player (suggestions, links) can be opened */
+  #pcover{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(18,12,48,.97);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;pointer-events:none}   /* hides YouTube's "More videos" while paused */
+  #pcover b{font-size:5rem;line-height:1}
+  #pcover span{font-size:2rem;font-weight:800;margin-top:1rem}
+  #pcover small{font-size:1.2rem;color:#cfc8ff;margin-top:.6rem}
   #pbar{position:absolute;left:0;right:0;top:0;padding:1.6rem 4rem;background:linear-gradient(#000c,#0000);font-size:1.6rem;
     font-weight:700;transition:opacity .4s;pointer-events:none}
   #pbar small{display:block;font-size:1.1rem;color:#ddd;font-weight:400;margin-top:.4rem}
@@ -100,6 +105,7 @@
 <div id="app"><div class="msg">Loading…</div></div>
 
 <div id="pw" class="hidden"><div id="player"></div>
+  <div id="pcover" class="hidden"><b>⏸</b><span>Paused</span><small>Press OK to keep watching · Back = choose another video</small></div>
   <div id="pbar"><span id="ptitle"></span><small>OK = pause / play · ◀ ▶ = skip 10 s · Back = choose another video</small></div>
   <button id="psink" class="f" aria-hidden="true"></button></div>
 <div id="pin" class="hidden"></div>
@@ -277,6 +283,7 @@ async function play(v) {
       onReady: () => $('#psink').focus(),
       onStateChange: e => {
         playing = e.data === YT.PlayerState.PLAYING;
+        $('#pcover').classList.toggle('hidden', e.data !== YT.PlayerState.PAUSED);
         call(native, 'keepAwake', playing);
         showBar();
         $('#psink').focus();                        // keep the remote talking to us, not the iframe
@@ -313,7 +320,7 @@ let lastCard = null;
 function closePlayer() {
   playing = false; call(native, 'keepAwake', false);
   try { player && player.stopVideo(); } catch {}
-  $('#pw').classList.add('hidden');
+  $('#pw').classList.add('hidden'); $('#pcover').classList.add('hidden');
   flush();
   if (lastCard && document.body.contains(lastCard)) focusEl(lastCard); else focusEl(focusables()[0]);
 }
