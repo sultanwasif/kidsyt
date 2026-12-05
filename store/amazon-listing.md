@@ -58,7 +58,7 @@ served at tv.ehfservices.com/apk). Amazon re-signs it with its own key; that's n
 > Privacy policy: https://tv.ehfservices.com/privacy
 >
 > I built it for my own family. I hope it makes screen time a little more hassle-free for yours too.
-> — Sultan Wasif, founder of Hassle Free Services
+> — Shigufta Zareen, the mind behind Hassle Free TV
 >
 > Hassle Free TV is an independent app by Hassle Free Services and is not affiliated with or endorsed by YouTube, Google or Amazon. Videos are played with YouTube's official embedded player and are subject to the YouTube Terms of Service.
 
