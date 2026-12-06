@@ -73,6 +73,7 @@
   .pinerr{color:#ffb3b3;min-height:20px;margin:10px 0 0}
   .link{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:14px;margin-top:6px}
   .panel{max-width:760px;margin:0 auto;padding:16px}
+  .phead{position:sticky;top:0;z-index:5;flex-wrap:nowrap;margin:-16px -16px 12px;padding:12px 16px;background:var(--bg);border-bottom:1px solid #ffffff1f}
   .sec{background:var(--card);border-radius:18px;padding:16px;margin-bottom:16px}
   .sec h3{margin:0 0 10px}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -494,7 +495,7 @@ function renderParent() {
   let chans = me.channels.slice(), pls = me.playlists.slice(), picks = me.picks.slice();
   const u = me.usage || { seconds: 0 };
   app.innerHTML = `<div class="panel">
-    <div class="row" style="margin-bottom:12px"><h1 style="margin:0;flex:1">Parent settings</h1><button class="btn" id="done">Save ✓</button></div>
+    <div class="row phead"><h1 style="margin:0;flex:1">Parent settings</h1><button class="btn" id="done">Save ✓</button></div>
     <div class="sec"><h3>Approved channels</h3><div id="chanList"></div>
       <label>Add a channel</label>
       <div class="row"><input class="in" id="chIn" placeholder="@TechnoGamerzOfficial or channel link" autocapitalize="off" autocorrect="off">
@@ -664,7 +665,7 @@ function renderParent() {
       }});
       me.settings = r.settings; me.channels = r.channels; me.playlists = r.playlists; me.picks = r.picks;
       renderHome();
-    } catch (e) { if (!e.cancelled) { note.className = 'note err'; note.textContent = e.message; } }
+    } catch (e) { if (!e.cancelled) { note.className = 'note err'; note.textContent = e.message; toast(e.message); } }
   };
 }
 
