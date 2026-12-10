@@ -28,3 +28,4 @@ tv-android/keystore.properties
 
 # LG webOS app: packaged .ipk
 tv-webos/dist/
+tv-android/release/

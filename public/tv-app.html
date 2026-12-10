@@ -67,6 +67,25 @@
   /* Code screen: story on the left, code on the right */
   .pair{display:grid;grid-template-columns:1.2fr 1fr;gap:4rem;align-items:center;height:100vh;padding:1.8rem 4rem;overflow:hidden}
   .pair .center{min-height:0;padding:0}
+  .pair .center h1{font-size:2.8rem;margin:.8rem 0 .6rem}
+  /* Left: why parents want it (the person setting up the TV may not have signed up yet) */
+  .pitch{background:var(--card);border-radius:1.6rem;padding:2rem 2.4rem}
+  .badge{display:inline-block;background:var(--ok);color:#0b2a1d;font-weight:800;font-size:1.15rem;border-radius:999px;padding:.4rem 1.1rem}
+  .pitch h2{font-size:2.8rem;line-height:1.15;margin:1rem 0 .6rem}
+  .pitch h2 span{color:var(--accent)}
+  .pitch .sub{font-size:1.4rem;color:#e3dfff;margin:0 0 1rem;line-height:1.4}
+  .ben{list-style:none;padding:0;margin:0}
+  .ben li{display:flex;align-items:center;font-size:1.3rem;font-weight:700;padding:.45rem 0}
+  .ben i{font-style:normal;font-size:1.7rem;width:2.6rem;flex:none}
+  .love{font-size:2.2rem;letter-spacing:.6rem;margin:1rem 0 .4rem}
+  .by{color:var(--muted);font-size:1.1rem;margin:0}
+  /* Right: scan → sign in → code */
+  .qrrow{display:flex;align-items:center;text-align:left;margin:.4rem 0}
+  .qr{width:11rem;height:11rem;border-radius:1rem;background:#fff;padding:.4rem;flex:none;margin-right:1.6rem}
+  .qrrow ol{margin:0;padding-left:1.8rem;font-size:1.35rem;line-height:1.45;color:var(--muted)}
+  .qrrow li{margin:.3rem 0}
+  .qrrow b{color:#fff}
+  .pair .code{margin:.8rem 0}
   .story{background:var(--card);border-radius:1.6rem;padding:1.5rem 2.2rem;font-size:.98rem;line-height:1.42;color:#e9e6ff}
   .story h2{margin:0 0 .6rem;font-size:1.5rem;color:#fff}
   .story p{margin:0 0 .6rem}
@@ -411,10 +430,27 @@ const card = v => `<button class="card f" data-v="${esc(v.id)}"><div class="th">
 let pairTimer = null;
 async function renderPair() {
   me = null; clearTimeout(pairTimer);
-  app.innerHTML = `<div class="pair"><div class="story">${window.HF_STORY || ''}</div>
-    <div class="center"><div class="logo" style="font-size:2.6rem"><img src="/icons/icon-192.png" alt="">Hassle Free <span>TV</span></div>
+  app.innerHTML = `<div class="pair">
+    <div class="pitch">
+      <span class="badge">✓ 100% FREE · No ads from us</span>
+      <h2>Happy kids.<br><span>Calm parents.</span></h2>
+      <p class="sub">Your kids watch <b>only the YouTube channels you choose</b>: cartoons, songs, drawing, puzzles and more.</p>
+      <ul class="ben">
+        <li><i>🔒</i>No YouTube search, no surprise videos</li>
+        <li><i>🚫</i>Block words like "horror" or "GTA"</li>
+        <li><i>⏳</i>One daily time limit on every screen</li>
+        <li><i>📵</i>Hide Shorts and endless swiping</li>
+        <li><i>🔑</i>Everything locked with your parent PIN</li>
+      </ul>
+      <div class="love">🎨🎵🧩🧱🦁🚀</div>
+      <p class="by">Made by a parent of three, for families like yours.</p>
+    </div>
+    <div class="center"><div class="logo" style="font-size:2.4rem"><img src="/icons/icon-192.png" alt="">Hassle Free <span>TV</span></div>
     <h1>Link this TV</h1>
-    <p>On your phone, go to <span class="url">${esc(SITE)}/tv</span><br>sign in, and enter this code:</p>
+    <div class="qrrow"><img class="qr" src="/icons/qr-tv.svg" alt="QR code for ${esc(SITE)}/tv">
+      <ol><li><b>Scan</b> with your phone camera<br>or go to <span class="url">${esc(SITE)}/tv</span></li>
+        <li><b>Sign in with Google</b>, it's free</li>
+        <li><b>Enter this code:</b></li></ol></div>
     <div class="code" id="code">······</div><p id="pairMsg" style="font-size:1.2rem"></p></div></div>`;
   let pairing;
   try { pairing = await api('/tv/start', { method: 'POST' }); }

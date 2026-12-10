@@ -3,8 +3,8 @@
 Seller Lounge: https://seller.lgappstv.com (sign in with the LG developer account, nickname `ehfservices`).
 Field names in Seller Lounge can differ slightly from this guide; match by meaning.
 
-Upload file: `tv-webos/dist/com.ehfservices.hasslefreetv_1.0.0_all.ipk` (build it with
-`ares-package tv-webos\app -o tv-webos\dist`). App id `com.ehfservices.hasslefreetv`, version 1.0.0.
+Upload file: `tv-webos/dist/com.ehfservices.hasslefreetv_1.0.1_all.ipk` (build it with
+`ares-package tv-webos\app -o tv-webos\dist`). App id `com.ehfservices.hasslefreetv`, version 1.0.1.
 One package covers both 1920×1080 and 1280×720 TVs: the TV page scales to the screen.
 
 Tested in the webOS TV 26 Simulator (2026-12-03): pairing, video grid, search, playback keys, PIN pad, Back and exit.

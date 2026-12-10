@@ -1,7 +1,7 @@
 # JioStore listing — Hassle Free TV (Jio set-top box)
 
 Developer console: https://developer.jio.com (company account: Hassle Free Services, approved 2026-12-04).
-Platform: **STB**. Upload the same signed APK as Amazon (`com.ehfservices.hasslefreetv`, 1.0.2 / versionCode 3).
+Platform: **STB**. Upload the same signed APK as Amazon (`com.ehfservices.hasslefreetv`, 1.0.3 / versionCode 4 — tv-android/release/hasslefreetv-1.0.3.apk; adds the exit confirmation JioStore asked for).
 
 ## Basic details
 | Field | Value |

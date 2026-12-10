@@ -1,6 +1,7 @@
 package com.ehfservices.hasslefreetv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -29,6 +30,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private String host;
+    private AlertDialog exitDialog;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -71,18 +73,31 @@ public class MainActivity extends Activity {
         else web.loadUrl(START);
     }
 
-    /** Back on the remote: let the page close the player / PIN pad first; exit only from the home screen. */
+    /** Back on the remote: let the page close the player / PIN pad first; on the home screen, ask before exiting. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 web.evaluateJavascript("(window.kytBack && window.kytBack()) ? 'y' : 'n'", result -> {
-                    if (!"\"y\"".equals(result)) finish();
+                    if (!"\"y\"".equals(result)) askExit();
                 });
             }
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /** Exit confirmation (required by JioStore). "Cancel" has focus, so an accidental OK doesn't close the app; Back closes the dialog. */
+    private void askExit() {
+        if (isFinishing() || (exitDialog != null && exitDialog.isShowing())) return;
+        exitDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Exit Hassle Free TV?")
+            .setMessage("Do you want to close the app?")
+            .setPositiveButton("Exit", (d, w) -> finish())
+            .setNegativeButton("Cancel", null)
+            .create();
+        exitDialog.setOnShowListener(d -> exitDialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus());
+        exitDialog.show();
     }
 
     @Override
@@ -107,6 +122,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (exitDialog != null) exitDialog.dismiss();
         web.destroy();
         super.onDestroy();
     }

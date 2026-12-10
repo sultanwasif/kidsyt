@@ -139,12 +139,15 @@ write('store/amazon/icon-114.png', 114, 114, iconPx);
 write('store/amazon/icon-512.png', 512, 512, iconPx);
 write('store/amazon/firetv-icon-1280x720.png', 1280, 720, bannerPx);
 write('store/amazon/background-1920x1080.png', 1920, 1080, backgroundPx);
-// LG webOS app (tv-webos/app): launcher icons and the splash screen shown while it starts
-write('tv-webos/app/icon.png', 80, 80, iconPx);
-write('tv-webos/app/largeIcon.png', 130, 130, iconPx);
+// LG webOS app (tv-webos/app): launcher icons and the splash screen shown while it starts.
+// LG QA requires a SOLID icon background that matches "iconColor" in tv-webos/app/appinfo.json (no gradient).
+const LG_TILE = hex('#2a1f6b');                       // keep in sync with appinfo.json "iconColor"
+const lgIconPx = (W, H) => (px, py) => tv(px / W, py / H) || LG_TILE;
+write('tv-webos/app/icon.png', 80, 80, lgIconPx);
+write('tv-webos/app/largeIcon.png', 130, 130, lgIconPx);
 write('tv-webos/app/splash.png', 1920, 1080, bannerPx);
 // LG Content Store (Seller Lounge): 400×400 store icon (screenshots: store/screenshots-tv/, splash: tv-webos/app/splash.png)
-write('store/lg/icon-400.png', 400, 400, iconPx);
+write('store/lg/icon-400.png', 400, 400, lgIconPx);
 // JioStore (STB): app icon is a 320×180 banner; recommendation icon is a 360×442 poster (icon above the name)
 const posterPx = (W, H) => (px, py) => {
   const s = Math.min(W / 360, H / 442), x = (px - (W - 360 * s) / 2) / s, y = (py - (H - 442 * s) / 2) / s;
