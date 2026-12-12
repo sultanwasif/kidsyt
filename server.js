@@ -190,21 +190,20 @@ app.post('/api/auth/email', wrap(async (req, res) => {
     .run(sha256(token), email, next, now(), now() + LINK_MINUTES * 60000);
   const origin = CANONICAL_HOST ? `https://${CANONICAL_HOST}` : `${req.protocol}://${req.get('host')}`;
   const link = `${origin}/?signin=${token}`;
-  const html = `<!doctype html><html><body style="margin:0;background:#f4f2ff;font-family:Arial,Helvetica,sans-serif;color:#1b1446">
-  <div style="max-width:480px;margin:0 auto;padding:28px 20px">
-    <div style="background:#fff;border-radius:18px;padding:28px 24px;text-align:center">
-      <img src="${origin}/icons/icon-192.png" width="64" height="64" alt="" style="border-radius:16px">
-      <h1 style="font-size:22px;margin:14px 0 8px">Sign in to Hassle Free TV</h1>
-      <p style="font-size:16px;line-height:1.5;margin:0 0 22px;color:#4a4470">Tap the button to sign in. It works once and expires in ${LINK_MINUTES} minutes.</p>
-      <a href="${link}" style="display:inline-block;background:#ffcc33;color:#1b1446;font-weight:bold;font-size:17px;text-decoration:none;padding:14px 30px;border-radius:12px">Sign in</a>
-      <p style="font-size:13px;line-height:1.5;margin:22px 0 0;color:#7a7499">If the button doesn't work, copy this link into your browser:<br>
-        <a href="${link}" style="color:#5b4bd6;word-break:break-all">${link}</a></p>
-    </div>
-    <p style="font-size:12px;line-height:1.5;color:#7a7499;text-align:center;margin:16px 0 0">You got this email because someone entered this address at ${origin.replace('https://', '')}.
-      If it wasn't you, you can ignore it.</p>
-  </div></body></html>`;
-  const text = `Sign in to Hassle Free TV:\n${link}\n\nThe link works once and expires in ${LINK_MINUTES} minutes.\nIf you didn't ask for this, ignore this email.`;
-  try { await sendMail(email, 'Your Hassle Free TV sign-in link', html, text); }
+  // Kept deliberately plain (no logo, no banner, no colours): Gmail files designed emails under "Promotions",
+  // and a sign-in link has to land in the main inbox.
+  const site = origin.replace(/^https?:\/\//, '');
+  const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222">
+<p>Hi,</p>
+<p>Here is your link to sign in to Hassle Free TV:</p>
+<p><a href="${link}" style="font-weight:bold">Sign in to Hassle Free TV</a></p>
+<p>It works once and expires in ${LINK_MINUTES} minutes. If the link doesn't open, copy this into your browser:<br>
+<span style="word-break:break-all">${link}</span></p>
+<p>If you didn't ask to sign in at ${site}, you can ignore this email.</p>
+<p>Hassle Free TV</p>
+</body></html>`;
+  const text = `Hi,\n\nHere is your link to sign in to Hassle Free TV:\n${link}\n\nIt works once and expires in ${LINK_MINUTES} minutes.\n\nIf you didn't ask to sign in at ${site}, you can ignore this email.\n\nHassle Free TV`;
+  try { await sendMail(email, 'Sign in to Hassle Free TV', html, text); }
   catch (e) { console.error('sendMail failed:', e.message); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
   res.json({ ok: true });
 }));
