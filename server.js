@@ -145,6 +145,10 @@ app.post('/api/auth/google', wrap(async (req, res) => {
   }
   if (!payload?.sub || payload.email_verified === false) return res.redirect('/?e=email');
 
+  // A parent who first signed up by email link becomes the same account when they later use Google with that email.
+  if (payload.email && !db.prepare('SELECT 1 FROM parents WHERE google_sub = ?').get(payload.sub)) {
+    db.prepare('UPDATE parents SET google_sub = ? WHERE google_sub = ?').run(payload.sub, 'email:' + payload.email.toLowerCase());
+  }
   db.prepare(`INSERT INTO parents (google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, name = excluded.name, picture = excluded.picture`)
     .run(payload.sub, payload.email || '', payload.name || '', payload.picture || '', now());
@@ -152,6 +156,75 @@ app.post('/api/auth/google', wrap(async (req, res) => {
   startSession(res, parent.id);
   res.redirect('/');
 }));
+
+/* ---------------- Email sign-in link ("magic link") ----------------
+ * Google blocks its sign-in inside Instagram / Facebook / TikTok browsers, where ad visitors land.
+ *   POST /api/auth/email          { email, next }  → emails a one-time link (valid 20 min)
+ *   POST /api/auth/email/verify   { t }            → signs in (the page posts this when opened with /?signin=…)
+ * The link opens a page that posts the token, so mail scanners that only fetch the link don't use it up.
+ * An email that already belongs to a Google account signs into that same account.
+ */
+const LINK_MINUTES = 20;
+const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i;
+const { BREVO_API_KEY, MAIL_FROM = 'tv@ehfservices.com', MAIL_FROM_NAME = 'Hassle Free TV' } = process.env;
+
+async function sendMail(to, subject, html, text) {
+  if (!BREVO_API_KEY) { console.log(`[mail disabled] to=${to} subject="${subject}"\n${text}`); return; }
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ sender: { name: MAIL_FROM_NAME, email: MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html, textContent: text })
+  });
+  if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 300)}`);
+}
+
+app.post('/api/auth/email', wrap(async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (email.length > 200 || !EMAIL_RE.test(email)) return fail(res, 400, 'Please enter a valid email address');
+  if (!rateLimit('maillink-ip:' + req.ip, 8, 15 * 60000) || !rateLimit('maillink:' + email, 3, 15 * 60000)) {
+    return fail(res, 429, 'Too many links sent. Check your inbox (and spam), or wait 15 minutes.');
+  }
+  const next = req.body?.next === 'tv' ? 'tv' : null;
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO login_links (token_hash, email, next, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+    .run(sha256(token), email, next, now(), now() + LINK_MINUTES * 60000);
+  const origin = CANONICAL_HOST ? `https://${CANONICAL_HOST}` : `${req.protocol}://${req.get('host')}`;
+  const link = `${origin}/?signin=${token}`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f2ff;font-family:Arial,Helvetica,sans-serif;color:#1b1446">
+  <div style="max-width:480px;margin:0 auto;padding:28px 20px">
+    <div style="background:#fff;border-radius:18px;padding:28px 24px;text-align:center">
+      <img src="${origin}/icons/icon-192.png" width="64" height="64" alt="" style="border-radius:16px">
+      <h1 style="font-size:22px;margin:14px 0 8px">Sign in to Hassle Free TV</h1>
+      <p style="font-size:16px;line-height:1.5;margin:0 0 22px;color:#4a4470">Tap the button to sign in. It works once and expires in ${LINK_MINUTES} minutes.</p>
+      <a href="${link}" style="display:inline-block;background:#ffcc33;color:#1b1446;font-weight:bold;font-size:17px;text-decoration:none;padding:14px 30px;border-radius:12px">Sign in</a>
+      <p style="font-size:13px;line-height:1.5;margin:22px 0 0;color:#7a7499">If the button doesn't work, copy this link into your browser:<br>
+        <a href="${link}" style="color:#5b4bd6;word-break:break-all">${link}</a></p>
+    </div>
+    <p style="font-size:12px;line-height:1.5;color:#7a7499;text-align:center;margin:16px 0 0">You got this email because someone entered this address at ${origin.replace('https://', '')}.
+      If it wasn't you, you can ignore it.</p>
+  </div></body></html>`;
+  const text = `Sign in to Hassle Free TV:\n${link}\n\nThe link works once and expires in ${LINK_MINUTES} minutes.\nIf you didn't ask for this, ignore this email.`;
+  try { await sendMail(email, 'Your Hassle Free TV sign-in link', html, text); }
+  catch (e) { console.error('sendMail failed:', e.message); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
+  res.json({ ok: true });
+}));
+
+app.post('/api/auth/email/verify', (req, res) => {
+  if (!rateLimit('mailverify:' + req.ip, 30, 10 * 60000)) return fail(res, 429, 'Too many tries — wait a few minutes');
+  const t = String(req.body?.t || '');
+  const row = t && db.prepare('SELECT * FROM login_links WHERE token_hash = ?').get(sha256(t));
+  if (!row || row.used_at) return fail(res, 400, 'This sign-in link was already used. Send yourself a new one below.');
+  if (row.expires_at < now()) return fail(res, 400, 'This sign-in link has expired. Send yourself a new one below.');
+  db.prepare('UPDATE login_links SET used_at = ? WHERE token_hash = ?').run(now(), row.token_hash);
+  let parent = db.prepare('SELECT id FROM parents WHERE lower(email) = ? ORDER BY id LIMIT 1').get(row.email);
+  if (!parent) {
+    db.prepare('INSERT INTO parents (google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('email:' + row.email, row.email, '', '', now());
+    parent = db.prepare('SELECT id FROM parents WHERE google_sub = ?').get('email:' + row.email);
+  }
+  startSession(res, parent.id);
+  res.json({ ok: true, next: row.next });
+});
 
 function startSession(res, parentId) {
   const token = crypto.randomBytes(32).toString('base64url');

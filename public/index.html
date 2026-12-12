@@ -116,6 +116,12 @@
   .iab b{font-size:18px}.iab span{color:#e3dfff;font-size:15px}
   .iab .btn{text-decoration:none;min-width:220px;font-size:16px}
   .lp-micro b{color:#fff}
+  .mail{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:360px;margin:0 auto}
+  .mail input{width:100%;box-sizing:border-box;font-size:17px;padding:13px 14px;border-radius:12px;border:2px solid #ffffff40;background:#fff;color:#1b1446}
+  .mail .btn{width:100%;font-size:16px}.mail .note:empty{display:none}
+  .mail-alt{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 0 8px}
+  .linkbtn{background:none;border:0;color:#e3dfff;text-decoration:underline;font-size:15px;padding:6px;cursor:pointer}
+  .sent{max-width:360px;margin:0 auto;line-height:1.5;color:#e3dfff}.sent b{color:#fff}
   /* Animated scene: kids watching a TV that cycles through shows */
   .scene{position:relative;width:min(420px,92vw);aspect-ratio:1/0.9;margin:0 auto}
   .tv{position:absolute;left:8%;right:8%;top:8%;height:56%;background:#14102f;border:10px solid #3b2f8f;border-radius:26px;box-shadow:0 18px 50px #0008,0 0 0 3px #ffcc3333;overflow:hidden}
@@ -166,7 +172,7 @@
   @media (min-width:880px){
     .lp-hero{flex-direction:row;text-align:left;justify-content:space-between;gap:40px;padding:36px 0 10px}
     .lp-hero>div:first-child{flex:1.1}.lp-hero .scene{flex:1}
-    .lp-sub{margin:0}.lp-hero .gbtn{justify-content:flex-start}
+    .lp-sub{margin:0}.lp-hero .gbtn{justify-content:flex-start}.lp-hero .mail-alt{align-items:flex-start}.lp-hero .mail{margin:0}
   }
   .story{max-width:640px;background:var(--card);border-radius:20px;padding:20px 22px;line-height:1.6;font-size:16px;color:#e9e6ff;
     -webkit-user-select:text;user-select:text}
@@ -404,6 +410,27 @@ function inAppBrowser() {
   const homeScreen = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   return /iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !homeScreen;     // other iOS in-app web views (not our home-screen app)
 }
+let loginNote = '';                     // e.g. "This sign-in link has expired" after opening an old email link
+const mailForm = cta => `<form class="mail" data-mail novalidate>
+    <input type="email" name="email" placeholder="Your email address" autocomplete="email" inputmode="email" required>
+    <button class="btn" type="submit">${cta}</button><div class="note err" data-mailerr></div></form>`;
+// Wires every email form on the page: sends the sign-in link, then shows "check your email".
+function wireMailForms() {
+  app.querySelectorAll('[data-mail]').forEach(f => f.onsubmit = async ev => {
+    ev.preventDefault();
+    const email = f.email.value.trim(), btn = f.querySelector('button'), err = f.querySelector('[data-mailerr]');
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { err.textContent = 'Please enter a valid email address.'; f.email.focus(); return; }
+    btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
+    try {
+      await api('/auth/email', { method: 'POST', body: { email, next: lsGet(LS_NEXT) === 'tv' ? 'tv' : null } });
+      const box = f.parentElement;
+      box.innerHTML = `<div class="sent">📩 <b>Check your email.</b><br>We sent a sign-in link to <b>${esc(email)}</b>.
+        Open it on this phone or any device to sign in. Can't find it? Look in Spam or Promotions.<br>
+        <button class="linkbtn" type="button" data-again>Use a different email</button></div>`;
+      box.querySelector('[data-again]').onclick = () => { box.innerHTML = mailForm('Email me a sign-in link'); wireMailForms(); };
+    } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Try again'; }
+  });
+}
 async function renderLogin(errCode) {
   closePlayer();
   me = null; parentToken = null;
@@ -419,8 +446,9 @@ async function renderLogin(errCode) {
         <p class="lp-sub">Cartoons, songs, drawing, puzzles, LEGO and gaming. Your kids watch <b>only the YouTube channels you choose</b>,
           with no search box and no surprise videos.</p>
         <div class="gbtn" id="gbtn"></div>
-        <div class="note err">${esc(LOGIN_ERRORS[errCode] || '')}</div>
-        <p class="lp-micro"><b>Free for every family.</b> Set up in 2 minutes with your Google account.</p>
+        <div class="mail-alt" id="mail1"></div>
+        <div class="note err">${esc(LOGIN_ERRORS[errCode] || loginNote)}</div>
+        <p class="lp-micro"><b>Free for every family.</b> Set up in 2 minutes with Google or your email.</p>
       </div>
       <div class="scene" aria-hidden="true">
         <div class="sticker">FREE!</div>
@@ -490,8 +518,9 @@ async function renderLogin(errCode) {
 
     <div class="lp-sec lp-final">
       <h2>Give your kids a safer screen today</h2>
-      <p class="lp-micro">Free · No ads from us · We only use your Google name and email to save your settings</p>
+      <p class="lp-micro">Free · No ads from us · We only use your name and email to save your settings</p>
       <div class="gbtn" id="gbtn2" style="justify-content:center"></div>
+      <div class="mail-alt" id="mail2"></div>
     </div>
 
     <div class="lp-foot">
@@ -508,19 +537,14 @@ async function renderLogin(errCode) {
   // Ad visitors land there, so instead of a button that fails, help them open the page in Chrome / Safari.
   if (inAppBrowser()) {
     const android = /Android/i.test(navigator.userAgent);
-    const url = location.origin + '/?from=app';           // tagged so the server logs show who escaped the in-app browser
-    const box = `<div class="iab"><b>Open in your browser to sign up</b>
-      <span>Google sign-in doesn't work inside ${esc(inAppName())}. It takes one tap:</span>
-      ${android ? `<a class="btn" href="intent://${location.host}/?from=app#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>`
-        : `<a class="btn" href="x-safari-https://${location.host}/?from=app">Open in Safari</a>
-           <span>If nothing happens, tap <b>•••</b> at the top right, then <b>Open in external browser</b>.</span>`}
-      <button class="btn ghost" data-copy>Copy link</button><span class="small" data-copied></span></div>`;
+    const browser = android
+      ? `<a class="linkbtn" href="intent://${location.host}/?from=app#Intent;scheme=https;package=com.android.chrome;end">or open in Chrome to use Google</a>`
+      : `<a class="linkbtn" href="x-safari-https://${location.host}/?from=app">or open in Safari to use Google</a>`;
+    const box = `<div class="iab"><b>Sign up with your email</b>
+      <span>Google sign-in doesn't work inside ${esc(inAppName())}. Enter your email and we'll send you a link to sign in. No password needed.</span>
+      <div style="width:100%">${mailForm('Email me a sign-in link')}</div>${browser}</div>`;
     $('#gbtn').innerHTML = box; $('#gbtn2').innerHTML = box;
-    app.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
-      const done = () => app.querySelectorAll('[data-copied]').forEach(s => s.textContent = 'Link copied. Paste it into Chrome or Safari.');
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('Copy this link:', url));
-      else prompt('Copy this link:', url);
-    });
+    wireMailForms();
     api('/config?iab=' + (android ? 'android' : 'ios')).catch(() => {});   // counted in the logs, tagged so we can see who got the box
     return;
   }
@@ -531,6 +555,12 @@ async function renderLogin(errCode) {
     google.accounts.id.renderButton($('#gbtn'), opts);
     google.accounts.id.renderButton($('#gbtn2'), opts);
   } catch (e) { $('#gbtn').innerHTML = `<div class="note err">${esc(e.message)}</div>`; }
+  // Email sign-in for parents without Google (or who prefer it): a small link that opens the form.
+  ['#mail1', '#mail2'].forEach(id => {
+    const el = $(id); if (!el) return;
+    el.innerHTML = `<button class="linkbtn" type="button">or sign in with your email</button>`;
+    el.firstChild.onclick = () => { el.innerHTML = mailForm('Email me a sign-in link'); wireMailForms(); el.querySelector('input').focus(); };
+  });
 }
 async function signOut() {
   closePlayer();
@@ -705,7 +735,7 @@ function renderParent() {
       <button class="btn ghost" id="histClear" style="margin-top:10px">Clear history</button>
       <p class="small">Older days are deleted automatically.</p></div>
     <div class="sec"><h3>Account</h3>
-      <div class="who">${me.parent.picture ? `<img src="${esc(me.parent.picture)}" alt="">` : ''}<div><b>${esc(me.parent.name)}</b><div class="small">${esc(me.parent.email)}</div></div></div>
+      <div class="who">${me.parent.picture ? `<img src="${esc(me.parent.picture)}" alt="">` : ''}<div><b>${esc(me.parent.name || 'Parent')}</b><div class="small">${esc(me.parent.email)}</div></div></div>
       <label>Change PIN</label>
       <div class="row"><input class="in" id="np" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN"><button class="btn ghost" id="npGo">Change</button></div>
       <div class="row" style="margin-top:14px"><button class="btn ghost" id="linkTv">📺 Link a TV</button>
@@ -846,8 +876,13 @@ function renderParent() {
 
 /* ---------------- Start ---------------- */
 (async function start() {
-  const e = new URLSearchParams(location.search).get('e');
-  if (location.search) history.replaceState(null, '', '/');
+  const qs = new URLSearchParams(location.search), e = qs.get('e'), signin = qs.get('signin');
+  if (location.search) history.replaceState(null, '', location.pathname === '/tv' ? '/tv' : '/');
+  if (signin) {                          // opened the link from the sign-in email
+    app.innerHTML = `<div class="msg">Signing you in…</div>`;
+    try { const r = await api('/auth/email/verify', { method: 'POST', body: { t: signin } }); if (r.next === 'tv') lsSet(LS_NEXT, 'tv'); }
+    catch (x) { loginNote = x.message; }
+  }
   try { me = await api('/me'); }
   catch (x) {
     if (x.status === 401) return renderLogin(e);

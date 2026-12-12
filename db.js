@@ -59,6 +59,15 @@ CREATE TABLE IF NOT EXISTS history (
   last_at     INTEGER NOT NULL,
   PRIMARY KEY (parent_id, day, video_id)
 );
+CREATE TABLE IF NOT EXISTS login_links (
+  token_hash  TEXT PRIMARY KEY,
+  email       TEXT NOT NULL,
+  next        TEXT,
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  used_at     INTEGER
+);
+CREATE INDEX IF NOT EXISTS login_links_email ON login_links(email);
 CREATE TABLE IF NOT EXISTS usage (
   parent_id   INTEGER NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
   day         TEXT NOT NULL,
@@ -84,6 +93,7 @@ db.exec('CREATE INDEX IF NOT EXISTS channels_handle ON channels(handle)');
 // Housekeeping: drop expired sessions and old usage rows once a day.
 function cleanup() {
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  db.prepare('DELETE FROM login_links WHERE created_at < ?').run(Date.now() - 90 * 86400000);   // email sign-in links: 90 days
   const cutoff = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
   db.prepare('DELETE FROM usage WHERE day < ?').run(cutoff);
   db.prepare('DELETE FROM history WHERE day < ?').run(historyCutoff());
