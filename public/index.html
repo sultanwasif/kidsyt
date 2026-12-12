@@ -111,6 +111,10 @@
   .lp-sub{color:#e3dfff;font-size:18px;line-height:1.55;margin:0 auto;max-width:560px}
   .gbtn{display:flex;justify-content:center;margin:22px 0 8px;min-height:44px}
   .lp-micro{color:var(--muted);font-size:14px;margin:0}
+  .iab{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:420px;background:#ffcc331f;border:2px solid var(--accent);
+    border-radius:18px;padding:16px;text-align:center;line-height:1.45}
+  .iab b{font-size:18px}.iab span{color:#e3dfff;font-size:15px}
+  .iab .btn{text-decoration:none;min-width:220px;font-size:16px}
   .lp-micro b{color:#fff}
   /* Animated scene: kids watching a TV that cycles through shows */
   .scene{position:relative;width:min(420px,92vw);aspect-ratio:1/0.9;margin:0 auto}
@@ -390,6 +394,16 @@ function loadGsi() {
     s.onload = res; s.onerror = () => rej(new Error('Could not load Google sign-in')); document.head.appendChild(s);
   });
 }
+const IAB = [['Instagram', /Instagram/i], ['Facebook', /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i], ['Threads', /Barcelona|Threads/i],
+  ['TikTok', /TikTok|musical_ly|BytedanceWebview/i], ['Snapchat', /Snapchat/i], ['LinkedIn', /LinkedInApp/i], ['LINE', /\bLine\//]];
+function inAppName() { const ua = navigator.userAgent; const m = IAB.find(([, r]) => r.test(ua)); return m ? m[0] : 'this app'; }
+function inAppBrowser() {
+  const ua = navigator.userAgent;
+  if (IAB.some(([, r]) => r.test(ua))) return true;
+  if (/; wv\)/.test(ua) && !/HassleFreeTV/.test(ua)) return true;                 // other Android in-app web views
+  const homeScreen = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  return /iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !homeScreen;     // other iOS in-app web views (not our home-screen app)
+}
 async function renderLogin(errCode) {
   closePlayer();
   me = null; parentToken = null;
@@ -490,6 +504,25 @@ async function renderLogin(errCode) {
     vid.outerHTML = `<div class="lp-video"><iframe src="https://www.youtube-nocookie.com/embed/${HOWTO_VIDEO}?autoplay=1&rel=0"
       allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="How to use Hassle Free TV"></iframe></div>`;
   };
+  // Google blocks its sign-in inside in-app browsers (Instagram, Facebook, TikTok…: "Access blocked / disallowed_useragent").
+  // Ad visitors land there, so instead of a button that fails, help them open the page in Chrome / Safari.
+  if (inAppBrowser()) {
+    const android = /Android/i.test(navigator.userAgent);
+    const url = location.origin + '/?from=app';           // tagged so the server logs show who escaped the in-app browser
+    const box = `<div class="iab"><b>Open in your browser to sign up</b>
+      <span>Google sign-in doesn't work inside ${esc(inAppName())}. It takes one tap:</span>
+      ${android ? `<a class="btn" href="intent://${location.host}/?from=app#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>`
+        : `<span>Tap <b>•••</b> at the top right, then <b>Open in external browser</b> (or <b>Open in Safari</b>).</span>`}
+      <button class="btn ghost" data-copy>Copy link</button><span class="small" data-copied></span></div>`;
+    $('#gbtn').innerHTML = box; $('#gbtn2').innerHTML = box;
+    app.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
+      const done = () => app.querySelectorAll('[data-copied]').forEach(s => s.textContent = 'Link copied. Paste it into Chrome or Safari.');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('Copy this link:', url));
+      else prompt('Copy this link:', url);
+    });
+    api('/config').catch(() => {});        // still counted as a visit in the server logs
+    return;
+  }
   try {
     const [{ googleClientId }] = await Promise.all([api('/config'), loadGsi()]);
     google.accounts.id.initialize({ client_id: googleClientId, ux_mode: 'redirect', login_uri: location.origin + '/api/auth/google' });
