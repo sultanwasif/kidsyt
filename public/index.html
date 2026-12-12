@@ -512,7 +512,8 @@ async function renderLogin(errCode) {
     const box = `<div class="iab"><b>Open in your browser to sign up</b>
       <span>Google sign-in doesn't work inside ${esc(inAppName())}. It takes one tap:</span>
       ${android ? `<a class="btn" href="intent://${location.host}/?from=app#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>`
-        : `<span>Tap <b>•••</b> at the top right, then <b>Open in external browser</b> (or <b>Open in Safari</b>).</span>`}
+        : `<a class="btn" href="x-safari-https://${location.host}/?from=app">Open in Safari</a>
+           <span>If nothing happens, tap <b>•••</b> at the top right, then <b>Open in external browser</b>.</span>`}
       <button class="btn ghost" data-copy>Copy link</button><span class="small" data-copied></span></div>`;
     $('#gbtn').innerHTML = box; $('#gbtn2').innerHTML = box;
     app.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
@@ -520,7 +521,7 @@ async function renderLogin(errCode) {
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('Copy this link:', url));
       else prompt('Copy this link:', url);
     });
-    api('/config').catch(() => {});        // still counted as a visit in the server logs
+    api('/config?iab=' + (android ? 'android' : 'ios')).catch(() => {});   // counted in the logs, tagged so we can see who got the box
     return;
   }
   try {
