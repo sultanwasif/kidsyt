@@ -59,6 +59,21 @@
   #ptitle{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .frame{position:relative;width:100%;max-height:68vh;aspect-ratio:16/9;margin:0 auto;background:#000}
   .frame iframe,#player{position:absolute;inset:0;width:100%;height:100%;border:0}
+  #player{pointer-events:none}       /* kids tap #shield, never YouTube's own logo, title or "More videos" links */
+  #shield{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;color:#fff;outline-offset:-4px;touch-action:manipulation}
+  #shield.paused{background:#120c30}  /* solid: YouTube shows its suggestions while paused */
+  #shield span{display:none}
+  #shield.paused span{display:block;font-size:22px;font-weight:800}
+  #shield.paused span i{display:block;font-style:normal;font-size:56px;line-height:1.2}
+  /* Browser refused autoplay: the first tap must land in YouTube's player, so open only the centre (its play button) */
+  #pw.needtap #player{pointer-events:auto}
+  #pw.needtap #shield{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,40% 35%,60% 35%,60% 65%,40% 65%,40% 35%,0 0)}
+  .pctl{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#111;flex:none}
+  .pctl button{background:#ffffff1f;color:#fff;border:0;border-radius:12px;width:46px;height:42px;font-size:20px;flex:none}
+  .pctl input{flex:1;min-width:0;height:32px;accent-color:var(--accent)}
+  .pctl span{font-size:13px;font-weight:600;color:#cfc8ff;white-space:nowrap}
+  #pw.full .pbar,#pw.full .upnext{display:none}
+  #pw.full .frame{flex:1;min-height:0;max-height:none;aspect-ratio:auto}
   .upnext{flex:1;overflow-y:auto;padding:14px;background:linear-gradient(160deg,var(--bg),var(--bg2))}
   .upnext h4{margin:0 0 10px;font-size:17px}
   .upnext .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
@@ -190,7 +205,11 @@
 
 <div id="pw" class="hidden">
   <div class="pbar"><button class="back" id="closeP">← Back</button><div id="ptitle"></div></div>
-  <div class="frame"><div id="player"></div></div>
+  <div class="frame"><div id="player"></div>
+    <button id="shield" aria-label="Play or pause"><span><i>▶</i>Tap to keep watching</span></button></div>
+  <div class="pctl"><button id="pToggle" aria-label="Play or pause">⏸</button>
+    <input type="range" id="pSeek" min="0" max="0" value="0" step="1" aria-label="Position in the video"><span id="pTime"></span>
+    <button id="pFull" aria-label="Full screen">⛶</button></div>
   <div class="upnext"><h4 id="upTitle">More videos</h4><div class="grid" id="upGrid"></div></div>
 </div>
 <div id="toast" class="hidden"></div>
@@ -344,7 +363,40 @@ let ytReady; const ytReadyP = new Promise(r => ytReady = r);
 window.onYouTubeIframeAPIReady = () => ytReady();
 (() => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); })();
 
-let player = null;
+let player = null, tapTimer = null, seeking = false;
+// YouTube's player ignores all taps (see #shield), so a child can't leave for youtube.com. These are our own controls.
+function togglePlay() {
+  if (!player || !player.getPlayerState) return;
+  player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+}
+function drawSeek() {
+  if (seeking || !player || !player.getDuration || $('#pw').classList.contains('hidden')) return;
+  const d = Math.floor(player.getDuration() || 0), t = Math.floor(player.getCurrentTime() || 0);
+  $('#pSeek').max = d; $('#pSeek').value = t;
+  $('#pTime').textContent = d ? fmt(t) + ' / ' + fmt(d) : '';
+}
+setInterval(drawSeek, 500);
+// If the browser blocks autoplay, the video waits for a tap inside YouTube's player: allow one on its play button.
+function watchStart() {
+  clearTimeout(tapTimer); $('#pw').classList.remove('needtap'); $('#shield').classList.remove('paused');
+  tapTimer = setTimeout(() => {
+    const st = player && player.getPlayerState ? player.getPlayerState() : null;
+    if (st === YT.PlayerState.UNSTARTED || st === YT.PlayerState.CUED) $('#pw').classList.add('needtap');
+  }, 2500);
+}
+function setFull(on) {
+  const pw = $('#pw');
+  pw.classList.toggle('full', on);      // enough by itself on iPhone, which has no full-screen mode for web pages
+  if (on && pw.requestFullscreen) {
+    pw.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+  } else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) $('#pw').classList.remove('full'); });
+$('#shield').onclick = $('#pToggle').onclick = togglePlay;
+$('#pFull').onclick = () => setFull(!$('#pw').classList.contains('full'));
+$('#pSeek').oninput = e => { seeking = true; $('#pTime').textContent = fmt(+e.target.value) + ' / ' + fmt(+e.target.max); };
+$('#pSeek').onchange = e => { seeking = false; if (player && player.seekTo) player.seekTo(+e.target.value, true); };
+
 async function play(v) {
   if (!v) return;
   if (timeUp()) return renderTimesUp();
@@ -355,14 +407,18 @@ async function play(v) {
   renderUpNext(v);
   $('.upnext').scrollTop = 0;
   await ytReadyP;
-  if (player && player.loadVideoById) { player.loadVideoById(v.id); return; }
+  if (player && player.loadVideoById) { player.loadVideoById(v.id); watchStart(); return; }
   player = new YT.Player('player', {
     host: 'https://www.youtube-nocookie.com',
     videoId: v.id,
-    playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, controls: 0, fs: 0, disablekb: 1, origin: location.origin },
     events: {
+      onReady: () => { player.getIframe().tabIndex = -1; watchStart(); },
       onStateChange: e => {
         playing = e.data === YT.PlayerState.PLAYING;
+        $('#pToggle').textContent = playing ? '⏸' : '▶';
+        $('#shield').classList.toggle('paused', e.data === YT.PlayerState.PAUSED);
+        if (playing) { clearTimeout(tapTimer); $('#pw').classList.remove('needtap'); }
         if (e.data === YT.PlayerState.ENDED) { closePlayer(); toast('All done! 🎉 Pick another video'); }
       },
       onError: () => { playing = false; closePlayer(); toast("That video can't play here 😕"); }
@@ -370,7 +426,7 @@ async function play(v) {
   });
 }
 function closePlayer() {
-  playing = false;
+  playing = false; clearTimeout(tapTimer); setFull(false);
   try { player && player.stopVideo(); } catch {}
   $('#pw').classList.add('hidden');
   flush();
