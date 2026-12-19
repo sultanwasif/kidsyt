@@ -751,6 +751,7 @@ function renderSetPin(first) {
 }
 
 async function renderHome() {
+  parentToken = null;                      // back on the kids' screen: ask for the PIN or Face ID again
   closePlayer();
   app.innerHTML = `<header><div class="top"><div class="logo"><img src="/icons/icon-192.png" alt="Hassle Free TV"><div class="lt">Hassle Free <span>TV</span></div></div>
       <input class="search" id="q" type="search" placeholder="🔍 Search my videos" autocomplete="off" autocorrect="off" enterkeyhint="search"><div class="spacer"></div>
@@ -826,6 +827,13 @@ function showAbout() {
 async function drawFaceId() {
   const s = await iosApp.faceIdState(), box = $('#fiBox'); if (!box) return;
   $('#fiTitle').textContent = s.name;
+  const tip = $('#fiTip');                 // the switch is far down the page, so point to it once
+  tip.innerHTML = s.available && !s.enabled && !lsGet('kyt_fi_tip') ? `<div class="sec"><h3>Skip the PIN next time?</h3><p class="small" style="margin:0 0 10px">You can open Parent settings with ${s.name}.</p>
+    <button class="btn" id="fiGo">Set up ${s.name}</button> <button class="btn ghost" id="fiNo">No thanks</button></div>` : '';
+  if (tip.innerHTML) {
+    $('#fiGo').onclick = () => { $('#fiTitle').scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#fiPin')?.focus({ preventScroll: true }); };
+    $('#fiNo').onclick = () => { lsSet('kyt_fi_tip', '1'); tip.innerHTML = ''; };
+  }
   if (!s.available) { box.innerHTML = `<p class="small" style="margin:0">${s.name} isn't set up on this device. Use your PIN.</p>`; return; }
   if (s.enabled) {
     box.innerHTML = `<p class="small" style="margin:0 0 10px">On: ${s.name} opens Parent settings on this device. Your PIN still works.</p><button class="btn ghost" id="fiOff">Turn off</button>`;
@@ -907,6 +915,7 @@ function renderParent() {
   const u = me.usage || { seconds: 0 };
   app.innerHTML = `<div class="panel">
     <div class="row phead"><h1 style="margin:0;flex:1">Parent settings</h1><button class="btn" id="done">Save ✓</button></div>
+    <div id="fiTip"></div>
     <div id="sharedBox"></div>
     <div class="sec"><h3>Approved channels</h3><div id="chanList"></div>
       <label>Add a channel</label>
