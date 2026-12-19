@@ -12,7 +12,6 @@ settings:
     DEVELOPMENT_TEAM: RH59G8LPU3
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: Apple Distribution
 targets:
   HassleFreeTV:
     type: application

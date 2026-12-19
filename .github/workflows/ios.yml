@@ -83,7 +83,8 @@ jobs:
         if: inputs.mode == 'testflight'
         run: |
           xcodebuild archive -project HassleFreeTV.xcodeproj -scheme HassleFreeTV -configuration Release \
-            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/app.xcarchive" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" CODE_SIGN_IDENTITY="Apple Distribution"   # here, because XcodeGen sets its own default per target
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportPath "$RUNNER_TEMP/ipa" \
             -exportOptionsPlist ExportOptions.plist
 
