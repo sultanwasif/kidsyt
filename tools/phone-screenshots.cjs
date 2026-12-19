@@ -1,7 +1,7 @@
 // Phone and tablet screenshots of the parent app (public/index.html) with the same made-up channels as tv-screenshots.cjs.
-// usage: node phone-screenshots.cjs <publicDir> <outDir> <browserExe>
+// usage: node phone-screenshots.cjs <publicDir> <outDir> <browserExe> [ios]      (ios = App Store sizes, iPhone / iPad wording)
 const fs = require('fs'), path = require('path'), puppeteer = require('puppeteer-core');
-const [PUB, OUT, EXE] = process.argv.slice(2);
+const [PUB, OUT, EXE, MODE] = process.argv.slice(2), IOS = MODE === 'ios';
 fs.mkdirSync(OUT, { recursive: true });
 
 const svg = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
@@ -35,14 +35,17 @@ const usage = { seconds: 21 * 60, bonus: 0, limit: 3600, remaining: 39 * 60 };
 const me = { parent: { name: 'Parent', email: 'parent@example.com' }, hasPin: true, channels, playlists: [], picks: [], usage,
   settings: { blockWords: ['horror', 'prank'], hideShorts: true, dailyLimit: 60, perChannel: 25 } };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const SIZES = { phone: [360, 640, 3], tablet7: [600, 960, 2], tablet10: [800, 1280, 2] };     // 1080×1920, 1200×1920, 1600×2560
+// width, height, scale, and on iOS the status bar and home bar heights that the app leaves free
+const SIZES = IOS ? { iphone69: [440, 956, 3, 62, 34], iphone63: [402, 874, 3, 62, 34], ipad13: [1032, 1376, 2, 32, 20] }      // 1320×2868, 1206×2622, 2064×2752
+  : { phone: [360, 640, 3], tablet7: [600, 960, 2], tablet10: [800, 1280, 2] };     // 1080×1920, 1200×1920, 1600×2560
 
 (async () => {
   const browser = await puppeteer.launch({ executablePath: EXE, headless: true, args: ['--hide-scrollbars'] });
-  for (const [size, [width, height, deviceScaleFactor]] of Object.entries(SIZES)) {
-    const page = await browser.newPage();
+  for (const [size, [width, fullHeight, deviceScaleFactor, top0 = 0, bottom0 = 0]] of Object.entries(SIZES)) {
+    const page = await browser.newPage(), height = fullHeight - top0 - bottom0;
     await page.setViewport({ width, height, deviceScaleFactor, isMobile: true, hasTouch: true });
-    await page.evaluateOnNewDocument(() => { window.HassleFreeTV = { isPhone: () => true, keepAwake() {}, setFullscreen() {}, pinApp() {}, googleSignIn() {} }; });
+    await page.evaluateOnNewDocument(ios => { window.HassleFreeTV = { isPhone: () => true, keepAwake() {}, setFullscreen() {}, pinApp() {}, googleSignIn() {} };
+      if (ios) Object.assign(window.HassleFreeTV, { ios: true, faceIdState: async () => ({ available: true, enabled: true, name: 'Face ID' }), faceIdClear: async () => true, shared: async () => [] }); }, IOS);
     await page.setRequestInterception(true);
     page.on('request', req => {
       const u = new URL(req.url());
@@ -56,12 +59,19 @@ const SIZES = { phone: [360, 640, 3], tablet7: [600, 960, 2], tablet10: [800, 12
       if (!fs.existsSync(f)) return req.respond({ status: 404, body: '' });
       req.respond({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
     });
-    const shot = async name => { await new Promise(r => setTimeout(r, 500)); await page.screenshot({ path: path.join(OUT, size + '-' + name) }); console.log('wrote', size + '-' + name); };
+    const shot = async name => { await new Promise(r => setTimeout(r, 500)); 
+      const file = path.join(OUT, size + '-' + name), png = await page.screenshot({ path: file });
+      if (IOS) {                       // put it on the app's background, where the status bar and home bar go
+        const p = await browser.newPage(); await p.setViewport({ width, height: fullHeight, deviceScaleFactor });
+        await p.setContent(`<body style="margin:0;background:#1b1446"><img style="display:block;margin-top:${top0}px;width:${width}px;height:${height}px" src="data:image/png;base64,${Buffer.from(png).toString('base64')}">`);
+        await p.screenshot({ path: file }); await p.close();
+      }
+      console.log('wrote', size + '-' + name); };
     const top = sel => page.evaluate(s => { const e = [...document.querySelectorAll('.sec h3')].find(h => h.textContent.startsWith(s)); window.scrollTo(0, e.parentElement.offsetTop - 80); }, sel);
     await page.goto('https://tv.ehfservices.com/', { waitUntil: 'networkidle0' }); await shot('01-home.png');
     await page.evaluate(() => { setUnlock('demo'); renderParent(); }); await shot('02-channels.png');
     await top('Filters'); await shot('03-filters-and-time.png');
-    await top('Account'); await shot('04-kid-lock.png');
+    await top(IOS ? 'Face ID' : 'Account'); await shot(IOS ? '04-face-id.png' : '04-kid-lock.png');
     await page.evaluate(() => { renderLinkTv(); window.scrollTo(0, 0); document.querySelector('#code').value = 'K7P-4QX'; }); await shot('05-link-tv.png');
     await page.evaluate(() => renderTimesUp()); await shot('06-times-up.png');
     await page.close();

@@ -239,7 +239,8 @@ const today = () => new Date().toLocaleDateString('en-CA');
 // Our own channel and page. Shown to parents only (sign-in page, parent settings, About), never in the kids' view or the TV app.
 const HF_YOUTUBE = 'https://www.youtube.com/@ehfservices';
 const HF_LINKEDIN = 'https://www.linkedin.com/company/ehfservices';
-const HOWTO_VIDEO = 'biytc4SKk7w';   // YouTube video ID of the "how to use Hassle Free TV" video ('' = link to the channel instead)
+const HOWTO_VIDEO = window.HassleFreeTV?.ios ? '' : 'biytc4SKk7w';   // not in the iPhone app: it shows Google sign-in and other TVs.
+                                      // YouTube video ID of the "how to use Hassle Free TV" video ('' = link to the channel instead)
 const howtoUrl = () => HOWTO_VIDEO ? 'https://www.youtube.com/watch?v=' + HOWTO_VIDEO : HF_YOUTUBE;
 // Bridge from the phone apps (null in browsers). See tv-android/…/MainActivity.java and ios/App/WebViewController.swift.
 const phoneApp = window.HassleFreeTV && HassleFreeTV.isPhone && HassleFreeTV.isPhone() ? window.HassleFreeTV : null;
@@ -968,7 +969,7 @@ function renderParent() {
       "Pin app" and show how to unpin. To need your phone's lock code for unpinning, turn on
       "Ask for PIN before unpinning" in Android Settings → Security → App pinning.</p>
       <button class="btn ghost" id="pinApp">📌 Pin this app</button></div>` : ''}
-    <div class="sec"><h3>Help &amp; updates</h3>
+    ${iosApp ? `<div class="sec"><h3>Help</h3><a class="btn ghost" href="/support" style="text-decoration:none;display:inline-block">Help and contact</a></div>` : `<div class="sec"><h3>Help &amp; updates</h3>
       ${HOWTO_VIDEO ? `<div style="position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;margin-bottom:10px">
         <iframe src="https://www.youtube-nocookie.com/embed/${HOWTO_VIDEO}?rel=0" title="How to use Hassle Free TV" allowfullscreen
           style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"></iframe></div>` : ''}
@@ -976,7 +977,7 @@ function renderParent() {
       <div class="row">
         <a class="btn ghost" href="${howtoUrl()}" target="_blank" rel="noopener" style="text-decoration:none">▶ How to use</a>
         <a class="btn ghost" href="${HF_YOUTUBE}?sub_confirmation=1" target="_blank" rel="noopener" style="text-decoration:none">🔔 Subscribe on YouTube</a>
-        <a class="btn ghost" href="${HF_LINKEDIN}" target="_blank" rel="noopener" style="text-decoration:none">in Follow on LinkedIn</a></div></div>
+        <a class="btn ghost" href="${HF_LINKEDIN}" target="_blank" rel="noopener" style="text-decoration:none">in Follow on LinkedIn</a></div></div>`}
     <div class="note" id="note"></div>
     <div class="row" style="justify-content:center;margin:8px 0 24px"><button class="btn ghost" id="aboutBtn">ℹ️ About us</button>
       <a class="btn ghost" href="/why" style="text-decoration:none">Why Hassle Free TV?</a>
