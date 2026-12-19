@@ -81,6 +81,12 @@
   .pctl span{font-size:13px;font-weight:600;color:#cfc8ff;white-space:nowrap}
   #pw.full .pbar,#pw.full .upnext{display:none}
   #pw.full .frame{flex:1;min-height:0;max-height:none;aspect-ratio:auto}
+  /* Phone apps, sideways: the video uses the full height and the button sits beside it, never on top of it */
+  @media (orientation:landscape) and (max-height:500px){
+    .inapp #pw.full{padding:0;align-items:center;justify-content:center}
+    .inapp #pw.full .frame{flex:none;width:min(100vw - 112px,100vh * 16 / 9);aspect-ratio:16/9}
+    .inapp #pw.full .pctl{position:absolute;right:6px;bottom:22px;padding:0;background:none}
+  }
   .upnext{flex:1;overflow-y:auto;padding:14px;background:linear-gradient(160deg,var(--bg),var(--bg2))}
   .upnext h4{margin:0 0 10px;font-size:17px}
   .upnext .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}

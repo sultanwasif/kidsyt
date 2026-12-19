@@ -13,6 +13,8 @@ final class WebViewController: UIViewController {
     private var webView: WKWebView!
     private let offline = UIStackView()
     private var fullscreen = false
+    private var normalEdges: [NSLayoutConstraint] = []          // clear of the notch
+    private var fullscreenEdges: [NSLayoutConstraint] = []      // the whole screen; the page keeps the video clear of the notch
     private let background = UIColor(named: "Background") ?? .black
 
     /// The page calls these as window.HassleFreeTV.*; the ones with an answer return a promise.
@@ -55,10 +57,15 @@ final class WebViewController: UIViewController {
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
         let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
+        normalEdges = [
             webView.topAnchor.constraint(equalTo: safe.topAnchor), webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor), webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
-        ])
+        ]
+        fullscreenEdges = [
+            webView.topAnchor.constraint(equalTo: view.topAnchor), webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor), webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ]
+        NSLayoutConstraint.activate(normalEdges)
 
         buildOfflineScreen()
         open(startURL ?? Site.home)
@@ -118,6 +125,8 @@ final class WebViewController: UIViewController {
     private func setFullscreen(_ on: Bool) {
         guard on != fullscreen else { return }
         fullscreen = on
+        NSLayoutConstraint.deactivate(on ? normalEdges : fullscreenEdges)
+        NSLayoutConstraint.activate(on ? fullscreenEdges : normalEdges)
         setNeedsStatusBarAppearanceUpdate()
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         setNeedsUpdateOfSupportedInterfaceOrientations()
