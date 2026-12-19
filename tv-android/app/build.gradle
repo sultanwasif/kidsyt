@@ -15,9 +15,9 @@ android {
         applicationId 'com.ehfservices.hasslefreetv'
         minSdk 25            // Fire OS 6+ / Android 7.1+ (older TV web engines can't run the app)
         targetSdk 36
-        versionCode 4
-        versionName '1.0.3'
-        buildConfigField 'String', 'START_URL', '"https://tv.ehfservices.com/tv-app"'
+        versionCode 5
+        versionName '1.1.0'
+        buildConfigField 'String', 'SITE_URL', '"https://tv.ehfservices.com"'
     }
 
     buildFeatures {
@@ -36,6 +36,9 @@ android {
     }
 
     buildTypes {
+        debug {          // test against a local server: gradlew assembleDebug -PdevUrl=http://localhost:3100  (+ adb reverse tcp:3100 tcp:3100)
+            if (project.hasProperty('devUrl')) buildConfigField 'String', 'SITE_URL', "\"${project.property('devUrl')}\""
+        }
         release {
             minifyEnabled false
             signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
@@ -46,4 +49,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Google sign-in on phones (Android's account picker). Not used on TVs.
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
 }

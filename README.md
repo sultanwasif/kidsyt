@@ -94,10 +94,15 @@ device picks up changes within 10 minutes or when the app is reopened.
 
 ---
 
-## 4. TV app (Fire TV Stick, Android TV / Google TV)
+## 4. Android app (phones, tablets, Fire TV Stick, Android TV / Google TV)
 
-`tv-android/` is a tiny Android app (no libraries, ~40 KB) that opens `https://tv.ehfservices.com/tv-app`
-full-screen, works with the remote (arrows, OK, Back, play/pause) and blocks every other website.
+`tv-android/` is one Android app for everything. On phones and tablets it opens the parent app (`https://tv.ehfservices.com/`)
+with Android's own Google sign-in. On TVs it opens `https://tv.ehfservices.com/tv-app` full-screen, works with the remote (arrows, OK, Back, play/pause) and blocks every other website.
+
+**Phone sign-in setup** (once)
+- Google sign-in: Google Cloud → Credentials → Create OAuth client → **Android**, package `com.ehfservices.hasslefreetv`,
+  SHA-1 of the **app signing key** from Play Console. Make a second one with the upload key's SHA-1 to test your own builds.
+- Email links that open the app: set `TWA_PACKAGE` and `TWA_SHA256` in the server's `.env` (see `.env.example`).
 
 **Install on a Fire TV Stick**
 1. Fire TV: Settings → My Fire TV → Developer options → *Install unknown apps* → allow **Downloader**

@@ -68,6 +68,11 @@
   /* Browser refused autoplay: the first tap must land in YouTube's player, so open only the centre (its play button) */
   #pw.needtap #player{pointer-events:auto}
   #pw.needtap #shield{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,40% 35%,60% 35%,60% 65%,40% 65%,40% 35%,0 0)}
+  /* Android phone app: YouTube's player is left untouched. The app itself refuses to open other sites, so no shield is needed. */
+  .inapp #player{pointer-events:auto}
+  .inapp #shield,.inapp #pToggle,.inapp #pSeek,.inapp #pTime{display:none}
+  .inapp .pctl{justify-content:flex-end}
+  .inapp a[target=_blank]{display:none}
   .pctl{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#111;flex:none}
   .pctl button{background:#ffffff1f;color:#fff;border:0;border-radius:12px;width:46px;height:42px;font-size:20px;flex:none}
   .pctl input{flex:1;min-width:0;height:32px;accent-color:var(--accent)}
@@ -228,7 +233,10 @@ const HF_YOUTUBE = 'https://www.youtube.com/@ehfservices';
 const HF_LINKEDIN = 'https://www.linkedin.com/company/ehfservices';
 const HOWTO_VIDEO = 'biytc4SKk7w';   // YouTube video ID of the "how to use Hassle Free TV" video ('' = link to the channel instead)
 const howtoUrl = () => HOWTO_VIDEO ? 'https://www.youtube.com/watch?v=' + HOWTO_VIDEO : HF_YOUTUBE;
-const followLinks = () => `<a href="${howtoUrl()}" target="_blank" rel="noopener">▶ How to use (video)</a> ·
+// Bridge from the Android phone app (null in browsers). See tv-android/…/MainActivity.java.
+const phoneApp = window.HassleFreeTV && HassleFreeTV.isPhone && HassleFreeTV.isPhone() ? window.HassleFreeTV : null;
+if (phoneApp) document.documentElement.classList.add('inapp');
+const followLinks = () => phoneApp ? '' : `<a href="${howtoUrl()}" target="_blank" rel="noopener">▶ How to use (video)</a> ·
   <a href="${HF_YOUTUBE}?sub_confirmation=1" target="_blank" rel="noopener">Subscribe on YouTube</a> ·
   <a href="${HF_LINKEDIN}" target="_blank" rel="noopener">Follow on LinkedIn</a>`;
 const LS_FORGOT = 'kyt.forgotPin';
@@ -378,6 +386,7 @@ function drawSeek() {
 setInterval(drawSeek, 500);
 // If the browser blocks autoplay, the video waits for a tap inside YouTube's player: allow one on its play button.
 function watchStart() {
+  if (phoneApp) return;
   clearTimeout(tapTimer); $('#pw').classList.remove('needtap'); $('#shield').classList.remove('paused');
   tapTimer = setTimeout(() => {
     const st = player && player.getPlayerState ? player.getPlayerState() : null;
@@ -386,6 +395,7 @@ function watchStart() {
 }
 function setFull(on) {
   const pw = $('#pw');
+  if (phoneApp) { if (pw.classList.contains('full') !== on) phoneApp.setFullscreen(on); pw.classList.toggle('full', on); return; }
   pw.classList.toggle('full', on);      // enough by itself on iPhone, which has no full-screen mode for web pages
   if (on && pw.requestFullscreen) {
     pw.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
@@ -411,11 +421,15 @@ async function play(v) {
   player = new YT.Player('player', {
     host: 'https://www.youtube-nocookie.com',
     videoId: v.id,
-    playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, controls: 0, fs: 0, disablekb: 1, origin: location.origin },
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, controls: phoneApp ? 1 : 0, fs: 0, disablekb: 1, origin: location.origin },
     events: {
       onReady: () => { player.getIframe().tabIndex = -1; watchStart(); },
       onStateChange: e => {
+        // A suggestion tapped inside YouTube's player may play right there: only the approved video is allowed.
+        const now = player && player.getVideoData ? player.getVideoData().video_id : null;
+        if (now && curVid && now !== curVid.id && e.data === YT.PlayerState.PLAYING) { closePlayer(); toast('Only approved videos can play here'); return; }
         playing = e.data === YT.PlayerState.PLAYING;
+        if (phoneApp) phoneApp.keepAwake(playing);
         $('#pToggle').textContent = playing ? '⏸' : '▶';
         $('#shield').classList.toggle('paused', e.data === YT.PlayerState.PAUSED);
         if (playing) { clearTimeout(tapTimer); $('#pw').classList.remove('needtap'); }
@@ -427,11 +441,24 @@ async function play(v) {
 }
 function closePlayer() {
   playing = false; clearTimeout(tapTimer); setFull(false);
+  if (phoneApp) phoneApp.keepAwake(false);
   try { player && player.stopVideo(); } catch {}
   $('#pw').classList.add('hidden');
   flush();
 }
 $('#closeP').onclick = closePlayer;
+// Called by the Android app: leaving the app pauses the video; a blocked link explains itself; Back goes one step back.
+window.kytPause = () => { try { if (player && playing) player.pauseVideo(); } catch {} flush(true); };
+window.kytBlocked = () => toast('Other websites are blocked here');
+window.kytBack = () => {                      // true = handled, false = the app may close
+  if (!$('#pin').classList.contains('hidden')) { const x = $('#pin [data-k="✕"]'); if (x) x.click(); return true; }
+  if (!$('#about').classList.contains('hidden')) { $('#about').classList.add('hidden'); return true; }
+  if (!$('#pw').classList.contains('hidden')) { $('#pw').classList.contains('full') ? setFull(false) : closePlayer(); return true; }
+  if (me && me.hasPin && !$('#grid') && !timeUp()) { renderHome(); return true; }      // parent settings / link a TV → videos
+  if (query && $('#grid')) { query = ''; $('#q').value = ''; drawGrid(); return true; }
+  if (me && filterCh !== 'all' && $('#grid')) { filterCh = 'all'; drawHome(); return true; }
+  return false;
+};
 function renderUpNext(cur) {
   const rest = videos.filter(v => v.id !== cur.id);
   const same = rest.filter(v => v.channelId === cur.channelId);
@@ -478,14 +505,44 @@ function wireMailForms() {
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { err.textContent = 'Please enter a valid email address.'; f.email.focus(); return; }
     btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
     try {
-      await api('/auth/email', { method: 'POST', body: { email, next: lsGet(LS_NEXT) === 'tv' ? 'tv' : null } });
+      const r = await api('/auth/email', { method: 'POST', body: { email, app: !!phoneApp, next: lsGet(LS_NEXT) === 'tv' ? 'tv' : null } });
       const box = f.parentElement;
+      if (r.code) return askReviewCode(box);
       box.innerHTML = `<div class="sent">📩 <b>Check your email.</b><br>We sent a sign-in link to <b>${esc(email)}</b>.
-        Open it on this phone or any device to sign in. Can't find it? Look in Spam or Promotions.<br>
+        ${phoneApp ? 'Open it on this phone to sign in to the app.' : 'Open it on this phone or any device to sign in.'} Can't find it? Look in Spam or Promotions.<br>
         <button class="linkbtn" type="button" data-again>Use a different email</button></div>`;
       box.querySelector('[data-again]').onclick = () => { box.innerHTML = mailForm('Email me a sign-in link'); wireMailForms(); };
     } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Try again'; }
   });
+}
+function askReviewCode(box) {              // demo account for store reviewers
+  box.innerHTML = `<form class="mail" novalidate><input name="code" type="password" placeholder="Access code" autocomplete="off">
+    <button class="btn" type="submit">Sign in</button><div class="note err"></div></form>`;
+  const f = box.firstChild;
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    try { await api('/auth/review', { method: 'POST', body: { code: f.code.value } }); location.replace('/'); }
+    catch (e) { f.querySelector('.note').textContent = e.message; }
+  };
+}
+// Android app: Google's web button is blocked inside apps, so ours opens Android's own account picker.
+function wireAppGoogle() {
+  const btns = ['#gbtn', '#gbtn2'].map($).filter(Boolean);
+  const say = t => btns.forEach(b => b.querySelector('.note').textContent = t);
+  const busy = on => btns.forEach(b => b.querySelector('button').disabled = on);
+  btns.forEach(b => {
+    b.innerHTML = `<div><button class="btn" type="button" style="background:#fff;color:#1f1f1f;min-width:240px;font-size:16px">Continue with Google</button><div class="note err"></div></div>`;
+    b.querySelector('button').onclick = async () => {
+      busy(true); say('');
+      try { const r = await api('/auth/google/nonce', { method: 'POST' }); phoneApp.googleSignIn(r.clientId, r.nonce); }
+      catch (e) { busy(false); say(e.message); }
+    };
+  });
+  window.kytGoogle = async (credential, error) => {
+    if (!credential) { busy(false); return say(error || ''); }
+    try { await api('/auth/google/app', { method: 'POST', body: { credential } }); location.replace('/'); }
+    catch (e) { busy(false); say(e.message); }
+  };
 }
 async function renderLogin(errCode) {
   closePlayer();
@@ -604,7 +661,8 @@ async function renderLogin(errCode) {
     api('/config?iab=' + (android ? 'android' : 'ios')).catch(() => {});   // counted in the logs, tagged so we can see who got the box
     return;
   }
-  try {
+  if (phoneApp) wireAppGoogle();
+  else try {
     const [{ googleClientId }] = await Promise.all([api('/config'), loadGsi()]);
     google.accounts.id.initialize({ client_id: googleClientId, ux_mode: 'redirect', login_uri: location.origin + '/api/auth/google' });
     const opts = { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with' };
@@ -798,11 +856,16 @@ function renderParent() {
         <button class="btn ghost" id="outOthers">Sign out other devices</button></div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="out">Sign out</button><button class="btn danger" id="del">Delete account</button></div>
       <div class="note" id="accNote"></div></div>
+    ${phoneApp ? `<div class="sec"><h3>Kid lock</h3>
+      <p class="small" style="margin:0 0 10px">Keeps your child in Hassle Free TV, so Home and other apps don't open. Android will ask you to confirm
+      "Pin app" and show how to unpin. To need your phone's lock code for unpinning, turn on
+      "Ask for PIN before unpinning" in Android Settings → Security → App pinning.</p>
+      <button class="btn ghost" id="pinApp">📌 Pin this app</button></div>` : ''}
     <div class="sec"><h3>Help &amp; updates</h3>
       ${HOWTO_VIDEO ? `<div style="position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;margin-bottom:10px">
         <iframe src="https://www.youtube-nocookie.com/embed/${HOWTO_VIDEO}?rel=0" title="How to use Hassle Free TV" allowfullscreen
           style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"></iframe></div>` : ''}
-      <p class="small" style="margin:0 0 10px">New here? Watch the short guide. Subscribe to get tips and new features first.</p>
+      <p class="small" style="margin:0 0 10px">New here? Watch the short guide.${phoneApp ? '' : ' Subscribe to get tips and new features first.'}</p>
       <div class="row">
         <a class="btn ghost" href="${howtoUrl()}" target="_blank" rel="noopener" style="text-decoration:none">▶ How to use</a>
         <a class="btn ghost" href="${HF_YOUTUBE}?sub_confirmation=1" target="_blank" rel="noopener" style="text-decoration:none">🔔 Subscribe on YouTube</a>
@@ -813,6 +876,7 @@ function renderParent() {
       <a class="btn ghost" href="/privacy" style="text-decoration:none">Privacy policy</a>
       <a class="btn ghost" href="/terms" style="text-decoration:none">Terms</a></div></div>`;
   $('#aboutBtn').onclick = showAbout;
+  if (phoneApp) $('#pinApp').onclick = () => { renderHome(); phoneApp.pinApp(); };
 
   const drawChans = () => {
     $('#chanList').innerHTML = chans.length ? chans.map(c => `<div class="chan">

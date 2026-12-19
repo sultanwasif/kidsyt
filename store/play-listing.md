@@ -1,4 +1,4 @@
-# Google Play listing — Hassle Free TV (Android TV / Google TV)
+# Google Play listing — Hassle Free TV (phones, tablets, Android TV / Google TV)
 
 Copy-paste into Play Console. Package: `com.ehfservices.hasslefreetv` · Upload file: `tv-android/app/build/outputs/bundle/release/app-release.aab`
 
@@ -19,19 +19,24 @@ The problem with regular video apps is everything I didn't choose: random recomm
 Hassle Free TV is my answer.
 
 HOW IT WORKS
-• A parent signs in with Google on their phone or computer at tv.ehfservices.com
+• A parent signs in with Google or email, in this app or at tv.ehfservices.com
 • Add whole channels you trust, playlists (including your own that grow over time), or single videos
-• Open Hassle Free TV on your Android TV or Google TV, and link it with a short code shown on screen
+• Kids watch on this phone or tablet, or on your Android TV or Google TV (link it with the short code shown on the TV)
 • Your kids see only what's on your list
 
 FOR PARENTS
-• No YouTube search and no surprise recommendations on the TV: the search box only finds videos you approved
+• No YouTube search and no browsing from video to video: the search box only finds videos you approved
 • Block words such as "horror" or "GTA": matching videos are hidden automatically
 • Hide Shorts and very short clips
 • Daily screen-time limit that works across every device in the family
 • See what was watched this week, and for how long
 • Everything is protected by a 4-digit parent PIN
 • Change channels from your own phone; the TV updates by itself
+
+ON PHONES AND TABLETS
+• Other websites stay blocked: links inside the video player don't open
+• Pin the app from Parent settings, so your child stays in Hassle Free TV
+• Full-screen video, portrait or landscape
 
 MADE FOR THE TV REMOTE
 • Big, easy cards you move between with the arrow keys
@@ -62,14 +67,24 @@ Hassle Free TV is an independent app by Hassle Free Services and is not affiliat
   render `tv-android/app/src/main/res/drawable-xxhdpi/banner.png` larger if asked, or ask Claude for a 1280×720 export).
 - Opt in to Android TV and submit the TV release for TV review.
 
+## Release notes (version 1.1)
+Now on phones and tablets! Sign in with Google or email, choose the channels, and let your kids watch right here or on
+your TV. New: pin the app so your child stays in Hassle Free TV.
+
 ## Release notes (version 1.0)
 First release: parent-approved channels, playlists and videos on your TV, with a parent PIN, daily time limit
 and watch history. Link your TV with a short code from tv.ehfservices.com/tv.
 
 ## App access (instructions for reviewers)
+**Phone / tablet** (set REVIEW_EMAIL and REVIEW_CODE in the server's .env first, and fill them in here only in Play Console):
+> 1. Open the app, tap "or sign in with your email", type the review email address and tap the button.
+> 2. Type the access code and tap "Sign in". (No email is sent for this account.)
+> 3. Tap a video to play it. Parent settings: tap ⚙️ and enter the parent PIN.
+
+**TV:**
 > The TV app is linked to a parent account with a one-time code.
 > 1. Open Hassle Free TV on the TV. It shows a 6-character code (e.g. K7P-4QX).
-> 2. On a phone or computer, open https://tv.ehfservices.com/tv and sign in with any Google account.
+> 2. On a phone or computer, open https://tv.ehfservices.com/tv and sign in with any Google account, or with the review email and code.
 > 3. Create a 4-digit parent PIN (any digits), then type the code from the TV and press "Link TV".
 > 4. To show videos: on the phone, tap ⚙️ → enter the PIN → under "Approved channels" add `@LEGO` → tap Save.
 >    The TV shows the videos within a few seconds (or press ⚙️ on the TV → Reload videos).
@@ -80,12 +95,12 @@ and watch history. Link your TV with a short code from tv.ehfservices.com/tv.
 |---|---|
 | Collects data? | Yes |
 | Personal info → Name, Email address | Collected, **not shared**, required, purpose: Account management |
-| Personal info → User IDs (Google account ID) | Collected, not shared, required, purpose: Account management |
+| Personal info → User IDs (Google account ID) | Collected, not shared, optional (email sign-in has none), purpose: Account management |
 | App activity → App interactions (watch history, screen-time totals) | Collected, not shared, purpose: App functionality |
 | Device or other IDs | Not collected |
 | Location, contacts, photos, audio, files, messages, financial, health | Not collected |
 | Encrypted in transit | Yes (HTTPS only) |
-| Users can request deletion | Yes: Parent settings → Delete account (or email ehfservices@gmail.com) |
+| Users can request deletion | Yes. Account deletion URL: https://tv.ehfservices.com/delete-account |
 
 ## Target audience and content
 - Target age groups: select the parent group (**18+**) **and** the children's groups the app is meant for
@@ -105,4 +120,5 @@ and watch history. Link your TV with a short code from tv.ehfservices.com/tv.
 | Android TV screenshots (1920×1080) | `store/screenshots-tv/01-home.png` … `05-parent-menu.png` |
 
 The screenshots use made-up channels and drawn thumbnails (no third-party video artwork), taken from the real TV page.
-Phone/tablet screenshots are only needed if you later publish the app for phones too.
+Phone and tablet screenshots are in `store/screenshots-phone/` (`phone-*`, `tablet7-*`, `tablet10-*`), made the same way
+with `tools/phone-screenshots.cjs`.

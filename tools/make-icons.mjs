@@ -123,6 +123,9 @@ for (const [name, n] of [['icon-192.png', 192], ['icon-512.png', 512], ['apple-t
 for (const [dpi, n] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]]) {
   write(path.join(RES, `mipmap-${dpi}`, 'ic_launcher.png'), n, n, iconPx);
 }
+// Android 8+ phones crop icons to a circle or squircle: same artwork, smaller, with the background running to the edges
+const adaptivePx = (W, H) => (px, py) => tv((px / W - 0.5) / 0.78 + 0.5, (py / H - 0.5) / 0.78 + 0.46) || bg(py / H);
+write(path.join(RES, 'drawable-xxxhdpi', 'ic_launcher_art.png'), 432, 432, adaptivePx);
 write(path.join(RES, 'drawable-xhdpi', 'banner.png'), 320, 180, bannerPx);
 write(path.join(RES, 'drawable-xxhdpi', 'banner.png'), 640, 360, bannerPx);
 // Google Play store graphics

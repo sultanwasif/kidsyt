@@ -56,6 +56,8 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 app.use(express.static('public', { extensions: ['html'] }));
 // tv.ehfservices.com/tv on a phone → the "Link a TV" screen (handled by index.html)
 app.get('/tv', (req, res) => res.sendFile('index.html', { root: 'public' }));
+// Email sign-in links requested from the Android phone app: Android opens this path in the app; a browser shows the normal page.
+app.get('/app-signin', (req, res) => res.sendFile('index.html', { root: 'public' }));
 // Short link to type into the Fire TV "Downloader" app
 app.get('/apk', (req, res) => res.redirect('/downloads/hasslefree-tv.apk'));
 
@@ -131,6 +133,41 @@ setInterval(() => { const t = now(); for (const [k, u] of unlocks) if (u.exp < t
 
 app.get('/api/config', (req, res) => res.json({ googleClientId: GOOGLE_CLIENT_ID }));
 
+// Creates or updates the parent behind a verified Google ID token and returns their id.
+function googleParentId(payload) {
+  // A parent who first signed up by email link becomes the same account when they later use Google with that email.
+  if (payload.email && !db.prepare('SELECT 1 FROM parents WHERE google_sub = ?').get(payload.sub)) {
+    db.prepare('UPDATE parents SET google_sub = ? WHERE google_sub = ?').run(payload.sub, 'email:' + payload.email.toLowerCase());
+  }
+  db.prepare(`INSERT INTO parents (google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, name = excluded.name, picture = excluded.picture`)
+    .run(payload.sub, payload.email || '', payload.name || '', payload.picture || '', now());
+  return db.prepare('SELECT id FROM parents WHERE google_sub = ?').get(payload.sub).id;
+}
+
+// Google sign-in from the Android app: Android's own account picker returns an ID token (Google's web page is blocked in apps).
+// The nonce ties that token to this device, so a token from elsewhere can't be replayed here.
+const NONCE_COOKIE = 'kyt_nonce';
+app.post('/api/auth/google/nonce', (req, res) => {
+  const nonce = crypto.randomBytes(24).toString('base64url');
+  res.cookie(NONCE_COOKIE, nonce, { httpOnly: true, secure: secureCookie, sameSite: 'strict', maxAge: 10 * 60000, path: '/api/auth/google' });
+  res.json({ nonce, clientId: GOOGLE_CLIENT_ID });
+});
+app.post('/api/auth/google/app', wrap(async (req, res) => {
+  if (!rateLimit('login:' + req.ip, 20, 10 * 60000)) return fail(res, 429, 'Too many sign-in attempts — wait a few minutes.');
+  const nonce = req.cookies[NONCE_COOKIE];
+  res.clearCookie(NONCE_COOKIE, { path: '/api/auth/google' });
+  let payload;
+  try {
+    const ticket = await oauth.verifyIdToken({ idToken: String(req.body?.credential || ''), audience: GOOGLE_CLIENT_ID });
+    payload = ticket.getPayload();
+  } catch { return fail(res, 400, 'Google sign-in could not be verified — please try again.'); }
+  if (!nonce || payload.nonce !== nonce) return fail(res, 400, 'Sign-in was interrupted — please try again.');
+  if (!payload.sub || payload.email_verified === false) return fail(res, 400, 'Please use a Google account with a verified email.');
+  startSession(res, googleParentId(payload));
+  res.json({ ok: true });
+}));
+
 // Google Identity Services redirect mode posts here (works inside home-screen apps where popups fail).
 app.post('/api/auth/google', wrap(async (req, res) => {
   if (!rateLimit('login:' + req.ip, 20, 10 * 60000)) return res.redirect('/?e=rate');
@@ -145,15 +182,7 @@ app.post('/api/auth/google', wrap(async (req, res) => {
   }
   if (!payload?.sub || payload.email_verified === false) return res.redirect('/?e=email');
 
-  // A parent who first signed up by email link becomes the same account when they later use Google with that email.
-  if (payload.email && !db.prepare('SELECT 1 FROM parents WHERE google_sub = ?').get(payload.sub)) {
-    db.prepare('UPDATE parents SET google_sub = ? WHERE google_sub = ?').run(payload.sub, 'email:' + payload.email.toLowerCase());
-  }
-  db.prepare(`INSERT INTO parents (google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, name = excluded.name, picture = excluded.picture`)
-    .run(payload.sub, payload.email || '', payload.name || '', payload.picture || '', now());
-  const parent = db.prepare('SELECT id FROM parents WHERE google_sub = ?').get(payload.sub);
-  startSession(res, parent.id);
+  startSession(res, googleParentId(payload));
   res.redirect('/');
 }));
 
@@ -178,8 +207,20 @@ async function sendMail(to, subject, html, text) {
   if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 300)}`);
 }
 
+// Store reviewers can't open our emails, so one demo account (REVIEW_EMAIL) signs in with a fixed code instead. Off unless both are set.
+const REVIEW_EMAIL = (process.env.REVIEW_EMAIL || '').trim().toLowerCase(), REVIEW_CODE = (process.env.REVIEW_CODE || '').trim();
+const reviewOn = !!REVIEW_EMAIL && REVIEW_CODE.length >= 8;
+app.post('/api/auth/review', (req, res) => {
+  if (!rateLimit('review', 20, 10 * 60000)) return fail(res, 429, 'Too many tries — wait a few minutes');
+  const ok = reviewOn && crypto.timingSafeEqual(Buffer.from(sha256(String(req.body?.code || '').trim())), Buffer.from(sha256(REVIEW_CODE)));
+  if (!ok) return fail(res, 400, 'Wrong code');
+  startSession(res, emailParentId(REVIEW_EMAIL));
+  res.json({ ok: true });
+});
+
 app.post('/api/auth/email', wrap(async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
+  if (reviewOn && email === REVIEW_EMAIL) return res.json({ ok: true, code: true });
   if (email.length > 200 || !EMAIL_RE.test(email)) return fail(res, 400, 'Please enter a valid email address');
   if (!rateLimit('maillink-ip:' + req.ip, 8, 15 * 60000) || !rateLimit('maillink:' + email, 3, 15 * 60000)) {
     return fail(res, 429, 'Too many links sent. Check your inbox (and spam), or wait 15 minutes.');
@@ -189,7 +230,7 @@ app.post('/api/auth/email', wrap(async (req, res) => {
   db.prepare('INSERT INTO login_links (token_hash, email, next, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
     .run(sha256(token), email, next, now(), now() + LINK_MINUTES * 60000);
   const origin = CANONICAL_HOST ? `https://${CANONICAL_HOST}` : `${req.protocol}://${req.get('host')}`;
-  const link = `${origin}/?signin=${token}`;
+  const link = `${origin}/${req.body?.app === true ? 'app-signin' : ''}?signin=${token}`;
   // Kept deliberately plain (no logo, no banner, no colours): Gmail files designed emails under "Promotions",
   // and a sign-in link has to land in the main inbox.
   const site = origin.replace(/^https?:\/\//, '');
@@ -215,16 +256,16 @@ app.post('/api/auth/email/verify', (req, res) => {
   if (!row || row.used_at) return fail(res, 400, 'This sign-in link was already used. Send yourself a new one below.');
   if (row.expires_at < now()) return fail(res, 400, 'This sign-in link has expired. Send yourself a new one below.');
   db.prepare('UPDATE login_links SET used_at = ? WHERE token_hash = ?').run(now(), row.token_hash);
-  let parent = db.prepare('SELECT id FROM parents WHERE lower(email) = ? ORDER BY id LIMIT 1').get(row.email);
-  if (!parent) {
-    db.prepare('INSERT INTO parents (google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run('email:' + row.email, row.email, '', '', now());
-    parent = db.prepare('SELECT id FROM parents WHERE google_sub = ?').get('email:' + row.email);
-  }
-  startSession(res, parent.id);
+  startSession(res, emailParentId(row.email));
   res.json({ ok: true, next: row.next });
 });
 
+function emailParentId(email) {
+  const found = db.prepare('SELECT id FROM parents WHERE lower(email) = ? ORDER BY id LIMIT 1').get(email);
+  if (found) return found.id;
+  return Number(db.prepare('INSERT INTO parents (google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run('email:' + email, email, '', '', now()).lastInsertRowid);
+}
 function startSession(res, parentId) {
   const token = crypto.randomBytes(32).toString('base64url');
   db.prepare('INSERT INTO sessions (token_hash, parent_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
