@@ -29,3 +29,11 @@ tv-android/keystore.properties
 # LG webOS app: packaged .ipk
 tv-webos/dist/
 tv-android/release/
+
+# iOS app: the Xcode project is generated from ios/project.yml; signing files never belong here
+ios/*.xcodeproj/
+ios/build/
+*.p12
+*.p8
+*.mobileprovision
+*.ipa

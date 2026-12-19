@@ -4,6 +4,7 @@ data
 node_modules
 deploy
 tv-android
+ios
 tools
 *.md
 *.tar.gz

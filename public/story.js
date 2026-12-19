@@ -7,7 +7,7 @@ window.HF_STORY = `
 for children, and a search box that let them go anywhere. YouTube Kids solved part of that, but it left out a lot of
 content my kids enjoyed, especially gaming channels that are fun without being violent or vulgar. I found myself
 switching between apps all day, and that's not how a family should watch TV.</p>
-<p><b>Hassle Free TV is my answer.</b> Parents sign in with Google, then add:</p>
+<p><b>Hassle Free TV is my answer.</b> Parents sign in, then add:</p>
 <ul>
   <li><b>Whole channels</b> they trust</li>
   <li><b>Playlists</b>, including their own that grow over time</li>

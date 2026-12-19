@@ -68,11 +68,13 @@
   /* Browser refused autoplay: the first tap must land in YouTube's player, so open only the centre (its play button) */
   #pw.needtap #player{pointer-events:auto}
   #pw.needtap #shield{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,40% 35%,60% 35%,60% 65%,40% 65%,40% 35%,0 0)}
-  /* Android phone app: YouTube's player is left untouched. The app itself refuses to open other sites, so no shield is needed. */
+  /* Phone apps (Android, iPhone, iPad): YouTube's player is left untouched. The app itself refuses to open other sites, so no shield is needed. */
   .inapp #player{pointer-events:auto}
   .inapp #shield,.inapp #pToggle,.inapp #pSeek,.inapp #pTime{display:none}
   .inapp .pctl{justify-content:flex-end}
   .inapp a[target=_blank]{display:none}
+  .ios a[href="/why"],.ios .lp-where{display:none}
+  .gear.dot{box-shadow:0 0 0 3px var(--accent)}
   .pctl{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#111;flex:none}
   .pctl button{background:#ffffff1f;color:#fff;border:0;border-radius:12px;width:46px;height:42px;font-size:20px;flex:none}
   .pctl input{flex:1;min-width:0;height:32px;accent-color:var(--accent)}
@@ -233,9 +235,11 @@ const HF_YOUTUBE = 'https://www.youtube.com/@ehfservices';
 const HF_LINKEDIN = 'https://www.linkedin.com/company/ehfservices';
 const HOWTO_VIDEO = 'biytc4SKk7w';   // YouTube video ID of the "how to use Hassle Free TV" video ('' = link to the channel instead)
 const howtoUrl = () => HOWTO_VIDEO ? 'https://www.youtube.com/watch?v=' + HOWTO_VIDEO : HF_YOUTUBE;
-// Bridge from the Android phone app (null in browsers). See tv-android/…/MainActivity.java.
+// Bridge from the phone apps (null in browsers). See tv-android/…/MainActivity.java and ios/App/WebViewController.swift.
 const phoneApp = window.HassleFreeTV && HassleFreeTV.isPhone && HassleFreeTV.isPhone() ? window.HassleFreeTV : null;
+const iosApp = phoneApp && phoneApp.ios ? phoneApp : null;        // iPhone / iPad: also has Face ID and links shared from YouTube
 if (phoneApp) document.documentElement.classList.add('inapp');
+if (iosApp) document.documentElement.classList.add('ios');
 const followLinks = () => phoneApp ? '' : `<a href="${howtoUrl()}" target="_blank" rel="noopener">▶ How to use (video)</a> ·
   <a href="${HF_YOUTUBE}?sub_confirmation=1" target="_blank" rel="noopener">Subscribe on YouTube</a> ·
   <a href="${HF_LINKEDIN}" target="_blank" rel="noopener">Follow on LinkedIn</a>`;
@@ -343,14 +347,28 @@ function askPin(title = 'Parent PIN') {
     m.classList.remove('hidden');
     const err = m.querySelector('.pinerr');
     const dots = () => m.querySelector('.dots').textContent = '●'.repeat(val.length) + '○'.repeat(4 - val.length);
-    const done = ok => { m.classList.add('hidden'); m.onclick = null; resolve(ok); };
+    let open = true;
+    const done = ok => { if (!open) return; open = false; m.classList.add('hidden'); m.onclick = null; resolve(ok); };
     dots();
+    // iPhone / iPad: Face ID (if a parent turned it on) hands us the saved PIN, which is checked like a typed one.
+    const faceId = async () => {
+      const pin = await iosApp.faceIdPin();
+      if (!pin || !open) return;
+      try { const r = await api('/pin/verify', { method: 'POST', body: { pin } }); setUnlock(r.parentToken); done(true); }
+      catch (x) { if (x.status === 403) { iosApp.faceIdClear(); m.querySelector('#fiUse')?.remove(); } err.textContent = x.status === 403 ? 'The PIN has changed. Please type it.' : x.message; }
+    };
+    if (iosApp) iosApp.faceIdState().then(s => {
+      if (!s.enabled || !open) return;
+      const b = document.createElement('button');
+      b.id = 'fiUse'; b.className = 'btn'; b.textContent = 'Use ' + s.name; b.style.marginTop = '12px'; b.onclick = faceId;
+      m.querySelector('.pad').after(b); faceId();
+    });
     m.onclick = async e => {
       const k = e.target.dataset && e.target.dataset.k;
       if (k === undefined || busy) return;
       if (k === '✕') return done(false);
       if (k === 'forgot') {
-        err.innerHTML = 'Sign out, then sign in again with your Google account to set a new PIN.<br><button class="btn ghost" data-k="signout" style="margin-top:10px">Sign out</button>';
+        err.innerHTML = 'Sign out, then sign in again to set a new PIN.<br><button class="btn ghost" data-k="signout" style="margin-top:10px">Sign out</button>';
         return;
       }
       if (k === 'signout') { lsSet(LS_FORGOT, '1'); done(false); return signOut(); }
@@ -508,12 +526,30 @@ function wireMailForms() {
       const r = await api('/auth/email', { method: 'POST', body: { email, app: !!phoneApp, next: lsGet(LS_NEXT) === 'tv' ? 'tv' : null } });
       const box = f.parentElement;
       if (r.code) return askReviewCode(box);
+      if (phoneApp) return askEmailCode(box, email);
       box.innerHTML = `<div class="sent">📩 <b>Check your email.</b><br>We sent a sign-in link to <b>${esc(email)}</b>.
-        ${phoneApp ? 'Open it on this phone to sign in to the app.' : 'Open it on this phone or any device to sign in.'} Can't find it? Look in Spam or Promotions.<br>
+        Open it on this phone or any device to sign in. Can't find it? Look in Spam or Promotions.<br>
         <button class="linkbtn" type="button" data-again>Use a different email</button></div>`;
       box.querySelector('[data-again]').onclick = () => { box.innerHTML = mailForm('Email me a sign-in link'); wireMailForms(); };
     } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Try again'; }
   });
+}
+function askEmailCode(box, email) {       // phone apps: type the code from the email (the link in it works too)
+  box.innerHTML = `<div class="sent">📩 <b>Check your email.</b><br>We sent a 6-digit code to <b>${esc(email)}</b>. Can't find it? Look in Spam or Promotions.</div>
+    <form class="mail" novalidate><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code"
+      style="width:100%;box-sizing:border-box;font-size:17px;padding:13px 14px;border-radius:12px;border:2px solid #ffffff40;background:#fff;color:#1b1446">
+    <button class="btn" type="submit">Sign in</button><div class="note err"></div></form>
+    <button class="linkbtn" type="button" data-again>Use a different email</button>`;
+  const f = box.querySelector('form'), btn = f.querySelector('button');
+  f.onsubmit = async ev => {
+    ev.preventDefault(); btn.disabled = true;
+    try {
+      const r = await api('/auth/email/code', { method: 'POST', body: { email, code: f.code.value } });
+      if (r.next === 'tv') lsSet(LS_NEXT, 'tv');
+      location.replace('/');
+    } catch (e) { btn.disabled = false; f.querySelector('.note').textContent = e.message; }
+  };
+  box.querySelector('[data-again]').onclick = () => { box.innerHTML = mailForm('Email me a sign-in code'); wireMailForms(); };
 }
 function askReviewCode(box) {              // demo account for store reviewers
   box.innerHTML = `<form class="mail" novalidate><input name="code" type="password" placeholder="Access code" autocomplete="off">
@@ -547,6 +583,7 @@ function wireAppGoogle() {
 async function renderLogin(errCode) {
   closePlayer();
   me = null; parentToken = null;
+  if (iosApp) iosApp.faceIdClear();        // the saved PIN belongs to the account that just signed out
   if (location.pathname === '/tv') lsSet(LS_NEXT, 'tv');
   const card = (i, b, s) => `<div class="lp-card"><i>${i}</i><b>${b}</b><span>${s}</span></div>`;
   app.innerHTML = `<div class="lp">
@@ -561,7 +598,7 @@ async function renderLogin(errCode) {
         <div class="gbtn" id="gbtn"></div>
         <div class="mail-alt" id="mail1"></div>
         <div class="note err">${esc(LOGIN_ERRORS[errCode] || loginNote)}</div>
-        <p class="lp-micro"><b>Free for every family.</b> Set up in 2 minutes with Google or your email.</p>
+        <p class="lp-micro"><b>Free for every family.</b> Set up in 2 minutes with ${iosApp ? '' : 'Google or '}your email.</p>
       </div>
       <div class="scene" aria-hidden="true">
         <div class="sticker">FREE!</div>
@@ -610,7 +647,7 @@ async function renderLogin(errCode) {
     <div class="lp-sec">
       <h2>Ready in 3 steps</h2>
       <div class="lp-steps">
-        <div><b>Sign in with Google</b>On your phone or computer. It's free and takes a few seconds.</div>
+        <div><b>Sign in with ${iosApp ? '' : 'Google or '}your email</b>On your phone or computer. It's free and takes a few seconds.</div>
         <div><b>Add channels you trust</b>Paste a channel like @LEGO, a playlist or a single video.</div>
         <div><b>Hand over the remote</b>Open the app on your TV or tablet and enjoy a calm, safe list.</div>
       </div>
@@ -648,6 +685,11 @@ async function renderLogin(errCode) {
   };
   // Google blocks its sign-in inside in-app browsers (Instagram, Facebook, TikTok…: "Access blocked / disallowed_useragent").
   // Ad visitors land there, so instead of a button that fails, help them open the page in Chrome / Safari.
+  if (iosApp) {                              // iPhone / iPad app: email only
+    ['#gbtn', '#gbtn2'].forEach(id => { const el = $(id); if (el) el.innerHTML = `<div style="width:100%;max-width:360px">${mailForm('Email me a sign-in code')}</div>`; });
+    wireMailForms();
+    return;
+  }
   if (inAppBrowser()) {
     const android = /Android/i.test(navigator.userAgent);
     const browser = android
@@ -718,12 +760,12 @@ async function renderHome() {
     updateTimer();
     if (timeUp()) return renderTimesUp();
     if (!me.channels.length && !me.playlists.length && !me.picks.length) {
-      $('#msg').textContent = 'No videos yet — a parent can add channels, playlists or videos with ⚙️'; return;
+      $('#msg').textContent = 'No videos yet — a parent can add channels, playlists or videos with ⚙️'; checkShared(); return;
     }
     const r = await api('/videos');
     videos = r.videos; me.usage = r.usage; updateTimer();
     byId = Object.fromEntries(videos.map(v => [v.id, v]));
-    drawHome();
+    drawHome(); checkShared();
     if (r.failedChannels) toast(`${r.failedChannels} channel(s) or playlist(s) couldn't load right now`);
   } catch (e) {
     if (e.status === 401) return;
@@ -774,6 +816,51 @@ function showAbout() {
   m.onclick = e => { if (e.target === m) close(); };
 }
 
+/* ---------------- iPhone / iPad: Face ID and links shared from YouTube ---------------- */
+async function drawFaceId() {
+  const s = await iosApp.faceIdState(), box = $('#fiBox'); if (!box) return;
+  $('#fiTitle').textContent = s.name;
+  if (!s.available) { box.innerHTML = `<p class="small" style="margin:0">${s.name} isn't set up on this device. Use your PIN.</p>`; return; }
+  if (s.enabled) {
+    box.innerHTML = `<p class="small" style="margin:0 0 10px">On: ${s.name} opens Parent settings on this device. Your PIN still works.</p><button class="btn ghost" id="fiOff">Turn off</button>`;
+    $('#fiOff').onclick = async () => { await iosApp.faceIdClear(); drawFaceId(); };
+    return;
+  }
+  box.innerHTML = `<p class="small" style="margin:0 0 10px">Open Parent settings with ${s.name} instead of the PIN. <b>Only turn this on if your child can't unlock this device with their own face or finger.</b></p>
+    <div class="row"><input class="in" id="fiPin" type="password" inputmode="numeric" maxlength="4" placeholder="Your 4-digit PIN"><button class="btn ghost" id="fiOn">Turn on</button></div><div class="note err" id="fiNote"></div>`;
+  $('#fiOn').onclick = async () => {
+    const pin = $('#fiPin').value;
+    try {
+      const r = await api('/pin/verify', { method: 'POST', body: { pin } }); setUnlock(r.parentToken);
+      if (!(await iosApp.faceIdSave(pin))) throw new Error("Couldn't turn it on. Is this device locked with a passcode?");
+      drawFaceId();
+    } catch (e) { $('#fiNote').textContent = e.message; }
+  };
+}
+// Links a parent sent with Share → Hassle Free TV. Nothing is added until a parent taps Add and then Save.
+async function drawShared() {
+  const list = await iosApp.shared(), box = $('#sharedBox'); if (!box) return;
+  box.innerHTML = list.length ? `<div class="sec"><h3>Shared from YouTube</h3>${list.map((u, i) => `<div class="chan"><div class="n" style="word-break:break-all;font-weight:400">${esc(u)}</div>
+    <button class="btn" data-add="${i}">Add</button><button class="x" data-drop="${i}">Remove</button></div>`).join('')}</div>` : '';
+  box.onclick = async e => {
+    const d = e.target.dataset, url = list[d.add ?? d.drop]; if (!url) return;
+    if (d.add !== undefined) {
+      const [input, btn] = /[?&]v=|youtu\.be\/|\/(shorts|live|embed)\//.test(url) ? ['#vIn', '#vAdd'] : /[?&]list=/.test(url) ? ['#plIn', '#plAdd'] : ['#chIn', '#chAdd'];
+      $(input).value = url; $(btn).click(); $(btn).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    await iosApp.sharedRemove(url); drawShared();
+  };
+}
+let sharedSeen = 0;
+async function checkShared() {
+  if (!iosApp) return;
+  const n = (await iosApp.shared()).length, g = $('#gear');
+  if (g) g.classList.toggle('dot', n > 0);
+  if (n > sharedSeen && me) toast('A shared link is waiting. Parents: tap ⚙️');
+  sharedSeen = n;
+}
+window.kytShared = () => { checkShared(); if ($('#sharedBox')) drawShared(); };      // called when the app comes back to the front
+
 function renderLinkTv() {
   closePlayer();
   app.innerHTML = `<div class="panel">
@@ -814,6 +901,7 @@ function renderParent() {
   const u = me.usage || { seconds: 0 };
   app.innerHTML = `<div class="panel">
     <div class="row phead"><h1 style="margin:0;flex:1">Parent settings</h1><button class="btn" id="done">Save ✓</button></div>
+    <div id="sharedBox"></div>
     <div class="sec"><h3>Approved channels</h3><div id="chanList"></div>
       <label>Add a channel</label>
       <div class="row"><input class="in" id="chIn" placeholder="@TechnoGamerzOfficial or channel link" autocapitalize="off" autocorrect="off">
@@ -856,7 +944,11 @@ function renderParent() {
         <button class="btn ghost" id="outOthers">Sign out other devices</button></div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="out">Sign out</button><button class="btn danger" id="del">Delete account</button></div>
       <div class="note" id="accNote"></div></div>
-    ${phoneApp ? `<div class="sec"><h3>Kid lock</h3>
+    ${iosApp ? `<div class="sec"><h3 id="fiTitle">Face ID</h3><div id="fiBox"><p class="small">Loading…</p></div></div>
+      <div class="sec"><h3>Kid lock</h3><p class="small" style="margin:0">Keep your child in Hassle Free TV with Apple's <b>Guided Access</b>:
+      turn it on in Settings → Accessibility → Guided Access and set a passcode. Then open this app and triple-click the side button
+      (or the Home button) to start or stop it.</p></div>`
+    : phoneApp ? `<div class="sec"><h3>Kid lock</h3>
       <p class="small" style="margin:0 0 10px">Keeps your child in Hassle Free TV, so Home and other apps don't open. Android will ask you to confirm
       "Pin app" and show how to unpin. To need your phone's lock code for unpinning, turn on
       "Ask for PIN before unpinning" in Android Settings → Security → App pinning.</p>
@@ -876,7 +968,8 @@ function renderParent() {
       <a class="btn ghost" href="/privacy" style="text-decoration:none">Privacy policy</a>
       <a class="btn ghost" href="/terms" style="text-decoration:none">Terms</a></div></div>`;
   $('#aboutBtn').onclick = showAbout;
-  if (phoneApp) $('#pinApp').onclick = () => { renderHome(); phoneApp.pinApp(); };
+  if (iosApp) { drawFaceId(); drawShared(); }
+  if (phoneApp && !iosApp) $('#pinApp').onclick = () => { renderHome(); phoneApp.pinApp(); };
 
   const drawChans = () => {
     $('#chanList').innerHTML = chans.length ? chans.map(c => `<div class="chan">
@@ -955,7 +1048,8 @@ function renderParent() {
     const n = $('#accNote'), pin = $('#np').value;
     n.className = 'note err';
     if (!/^\d{4}$/.test(pin)) return n.textContent = 'PIN must be 4 digits';
-    try { await ensureUnlocked(); const r = await api('/pin', { method: 'POST', body: { pin }, unlock: true }); setUnlock(r.parentToken); $('#np').value = ''; n.className = 'note ok'; n.textContent = 'PIN changed'; }
+    try { await ensureUnlocked(); const r = await api('/pin', { method: 'POST', body: { pin }, unlock: true }); setUnlock(r.parentToken); $('#np').value = ''; n.className = 'note ok'; n.textContent = 'PIN changed';
+      if (iosApp) { await iosApp.faceIdClear(); drawFaceId(); } }
     catch (e) { n.textContent = e.message; }
   };
   $('#out').onclick = signOut;
@@ -997,6 +1091,12 @@ function renderParent() {
 /* ---------------- Start ---------------- */
 (async function start() {
   const qs = new URLSearchParams(location.search), e = qs.get('e'), signin = qs.get('signin');
+  if (signin && location.pathname === '/app-signin' && !phoneApp) {      // app sign-in link that opened in a browser: don't use it up here
+    app.innerHTML = `<div class="panel" style="text-align:center"><div class="big">📱</div><h1>Go back to the app</h1>
+      <p class="small" style="font-size:16px">Open <b>Hassle Free TV</b> on your phone and type the 6-digit code from the email.</p>
+      <button class="btn ghost" id="here">Or sign in in this browser</button></div>`;
+    await new Promise(r => $('#here').onclick = r);
+  }
   if (location.search) history.replaceState(null, '', location.pathname === '/tv' ? '/tv' : '/');
   if (signin) {                          // opened the link from the sign-in email
     app.innerHTML = `<div class="msg">Signing you in…</div>`;

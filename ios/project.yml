@@ -1,0 +1,75 @@
+# Xcode project definition. GitHub Actions turns it into HassleFreeTV.xcodeproj with XcodeGen (see .github/workflows/ios.yml).
+name: HassleFreeTV
+options:
+  bundleIdPrefix: com.ehfservices
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: RH59G8LPU3
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: Apple Distribution
+targets:
+  HassleFreeTV:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: ShareExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ehfservices.hasslefreetv
+        PROVISIONING_PROFILE_SPECIFIER: Hassle Free TV App Store
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.ehfservices.hasslefreetv]
+        com.apple.developer.associated-domains: ["applinks:tv.ehfservices.com"]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Hassle Free TV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: Lets a parent open Parent settings without typing the PIN.
+        UILaunchScreen:
+          UIColorName: Background
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Share, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ehfservices.hasslefreetv.share
+        PROVISIONING_PROFILE_SPECIFIER: Hassle Free TV Share App Store
+    entitlements:
+      path: Share/Share.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.ehfservices.hasslefreetv]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Hassle Free TV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true

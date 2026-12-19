@@ -128,6 +128,8 @@ const adaptivePx = (W, H) => (px, py) => tv((px / W - 0.5) / 0.78 + 0.5, (py / H
 write(path.join(RES, 'drawable-xxxhdpi', 'ic_launcher_art.png'), 432, 432, adaptivePx);
 write(path.join(RES, 'drawable-xhdpi', 'banner.png'), 320, 180, bannerPx);
 write(path.join(RES, 'drawable-xxhdpi', 'banner.png'), 640, 360, bannerPx);
+// iPhone / iPad app icon (Apple wants one 1024×1024 without transparency)
+write('ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png', 1024, 1024, iconPx);
 // Google Play store graphics
 write('store/graphics/icon-512.png', 512, 512, iconPx);
 write('store/graphics/feature-graphic-1024x500.png', 1024, 500, bannerPx);

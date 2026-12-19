@@ -53,6 +53,10 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: fps }
   }] : []);
 });
+// The same for iPhone / iPad: lets email sign-in links open in the app (Team ID + bundle ID, both public).
+app.get('/.well-known/apple-app-site-association', (req, res) => res.json({
+  applinks: { details: [{ appIDs: ['RH59G8LPU3.com.ehfservices.hasslefreetv'], components: [{ '/': '/app-signin' }] }] }
+}));
 app.use(express.static('public', { extensions: ['html'] }));
 // tv.ehfservices.com/tv on a phone → the "Link a TV" screen (handled by index.html)
 app.get('/tv', (req, res) => res.sendFile('index.html', { root: 'public' }));
@@ -227,8 +231,10 @@ app.post('/api/auth/email', wrap(async (req, res) => {
   }
   const next = req.body?.next === 'tv' ? 'tv' : null;
   const token = crypto.randomBytes(32).toString('base64url');
-  db.prepare('INSERT INTO login_links (token_hash, email, next, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
-    .run(sha256(token), email, next, now(), now() + LINK_MINUTES * 60000);
+  // Phone apps also get a code to type in, because many mail apps open links in a browser instead of in our app.
+  const code = req.body?.app === true ? String(crypto.randomInt(1000000)).padStart(6, '0') : null;
+  db.prepare('INSERT INTO login_links (token_hash, email, next, created_at, expires_at, code_hash) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(sha256(token), email, next, now(), now() + LINK_MINUTES * 60000, code && sha256(code + ':' + email));
   const origin = CANONICAL_HOST ? `https://${CANONICAL_HOST}` : `${req.protocol}://${req.get('host')}`;
   const link = `${origin}/${req.body?.app === true ? 'app-signin' : ''}?signin=${token}`;
   // Kept deliberately plain (no logo, no banner, no colours): Gmail files designed emails under "Promotions",
@@ -238,16 +244,34 @@ app.post('/api/auth/email', wrap(async (req, res) => {
 <p>Hi,</p>
 <p>Here is your link to sign in to Hassle Free TV:</p>
 <p><a href="${link}" style="font-weight:bold">Sign in to Hassle Free TV</a></p>
+${code ? `<p>Or type this code in the app: <b style="font-size:20px;letter-spacing:2px">${code}</b></p>` : ''}
 <p>It works once and expires in ${LINK_MINUTES} minutes. If the link doesn't open, copy this into your browser:<br>
 <span style="word-break:break-all">${link}</span></p>
 <p>If you didn't ask to sign in at ${site}, you can ignore this email.</p>
 <p>Hassle Free TV</p>
 </body></html>`;
-  const text = `Hi,\n\nHere is your link to sign in to Hassle Free TV:\n${link}\n\nIt works once and expires in ${LINK_MINUTES} minutes.\n\nIf you didn't ask to sign in at ${site}, you can ignore this email.\n\nHassle Free TV`;
+  const text = `Hi,\n\nHere is your link to sign in to Hassle Free TV:\n${link}\n\n${code ? `Or type this code in the app: ${code}\n\n` : ''}It works once and expires in ${LINK_MINUTES} minutes.\n\nIf you didn't ask to sign in at ${site}, you can ignore this email.\n\nHassle Free TV`;
   try { await sendMail(email, 'Sign in to Hassle Free TV', html, text); }
   catch (e) { console.error('sendMail failed:', e.message); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
   res.json({ ok: true });
 }));
+
+// Sign in with the 6-digit code. Few guesses are allowed: 5 per email sent, 20 per address per day.
+app.post('/api/auth/email/code', (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase(), code = String(req.body?.code || '').replace(/\D/g, '');
+  if (!rateLimit('mailcode-ip:' + req.ip, 30, 10 * 60000) || !rateLimit('mailcode:' + email, 20, 24 * 3600000)) {
+    return fail(res, 429, 'Too many tries. Please use the link in the email instead.');
+  }
+  const row = db.prepare('SELECT * FROM login_links WHERE email = ? AND code_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1').get(email);
+  if (!row || row.used_at || row.expires_at < now() || row.code_tries >= 5) return fail(res, 400, 'This code has expired. Ask for a new email.');
+  if (sha256(code + ':' + email) !== row.code_hash) {
+    db.prepare('UPDATE login_links SET code_tries = code_tries + 1 WHERE token_hash = ?').run(row.token_hash);
+    return fail(res, 400, 'Wrong code. Please check the newest email from us.');
+  }
+  db.prepare('UPDATE login_links SET used_at = ? WHERE token_hash = ?').run(now(), row.token_hash);
+  startSession(res, emailParentId(row.email));
+  res.json({ ok: true, next: row.next });
+});
 
 app.post('/api/auth/email/verify', (req, res) => {
   if (!rateLimit('mailverify:' + req.ip, 30, 10 * 60000)) return fail(res, 429, 'Too many tries — wait a few minutes');
@@ -367,7 +391,7 @@ app.post('/api/pin', auth, (req, res) => {
   const unlocked = ut && unlocks.get(ut)?.parentId === p.id && unlocks.get(ut).exp > now();
   const allowed = !p.pin_hash || unlocked || (currentPin && checkPin(currentPin, p.pin_hash))
     || now() - p.session_created < FRESH_LOGIN_MS;
-  if (!allowed) return fail(res, 403, 'Enter your current PIN — or sign out and sign in again with Google to reset it');
+  if (!allowed) return fail(res, 403, 'Enter your current PIN — or sign out and sign in again to reset it');
   db.prepare('UPDATE parents SET pin_hash = ? WHERE id = ?').run(hashPin(pin), p.id);
   const t = crypto.randomBytes(24).toString('base64url');
   unlocks.set(t, { parentId: p.id, exp: now() + UNLOCK_MS });

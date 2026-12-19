@@ -86,6 +86,8 @@ function addColumn(table, col, type) {
 addColumn('channels', 'handle', 'TEXT');                       // lower-case @handle, so re-adding costs no quota
 addColumn('channels', 'ids', 'TEXT');                          // video ids from the last check
 addColumn('channels', 'full_at', 'INTEGER NOT NULL DEFAULT 0'); // last full re-check of every video
+addColumn('login_links', 'code_hash', 'TEXT');                 // 6-digit code in emails requested from the phone apps
+addColumn('login_links', 'code_tries', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('playlists', 'ids', 'TEXT');
 addColumn('playlists', 'full_at', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS channels_handle ON channels(handle)');
