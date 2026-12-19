@@ -47,6 +47,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
 
     private static final String SITE = BuildConfig.SITE_URL;
+    private boolean full;                   // phone: video is full screen
     private static final String OFFLINE_HTML =
         "<html><body style='margin:0;background:#1b1446;color:#fff;font-family:sans-serif;display:flex;"
         + "align-items:center;justify-content:center;height:100vh;text-align:center'>"
@@ -76,7 +77,9 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (!tv && Build.VERSION.SDK_INT >= 30) {                           // keep clear of the status bar, notch and keyboard
             root.setOnApplyWindowInsetsListener((v, in) -> {
-                Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                // Full-screen video uses the whole screen; the page itself keeps the video clear of the camera.
+                int around = full ? 0 : WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
+                Insets i = in.getInsets(around | WindowInsets.Type.ime());
                 v.setPadding(i.left, i.top, i.right, i.bottom);
                 return WindowInsets.CONSUMED;
             });
@@ -231,6 +234,10 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void fullscreen(boolean on) {
+        full = on;
+        View root = (View) web.getParent();
+        root.setBackgroundColor(on ? 0xFF000000 : 0xFF1B1446);
+        root.requestApplyInsets();
         setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
