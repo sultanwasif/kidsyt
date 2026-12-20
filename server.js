@@ -458,6 +458,30 @@ app.post('/api/picks/playlist', auth, requireUnlock,
   lookup(resolvePlaylist, p => ({ id: p.id, title: p.title, thumb: p.thumb, channel: p.channel })));
 app.post('/api/picks/video', auth, requireUnlock, lookup(resolveVideo, pickInfo));
 
+// "Pick a few to start": shown to parents with nothing added yet. Official channels, by id, because many handles belong to lookalikes.
+// Before adding one: check it is the official channel, its videos may play on other sites, and most are over 3 minutes (shorter ones are hidden by default).
+const STARTERS = [
+  ['Cartoons', ['UCVzLLZkDuFGAE2BGdBuBNBg',      // Bluey
+    'UCAOtE1V7Ots4DjM8JLlrYgg',                  // Peppa Pig
+    'UCS7H8U-n5mINVJjJsaRtGHg']],                // Shaun the Sheep
+  ['Learning and making', ['UCRFIPG2u1DxKLNuE3y2SjHA',   // SciShow Kids
+    'UCPlwvN0w4qFSP1FllALB92w',                  // Numberblocks
+    'UC5XMF3Inoi8R9nSI8ChOsdQ']],                // Art for Kids Hub
+  ['Songs for little ones', ['UCLsooMJoIpl_7ux2jvdPB-Q', // Super Simple Songs
+    'UCG2CL6EUjG8TVT1Tpl9nJdg',                  // Ms Rachel
+    'UCbCmjCuTUZos6Inko4u57UQ']],                // Cocomelon
+  ['Hindi', ['UC9TgvYNUsMBPl6J2xbL-4qg',         // Oggy Hindi
+    'UCbH4Ii9Htdqc-QgxoV3M0Qw',                  // ChuChuTV Hindi
+    'UC1ciY6kR3yj3kaKZ6R7ewAg']]                 // Infobells Hindi
+];
+app.get('/api/starters', auth, wrap(async (req, res) => {
+  const groups = await Promise.all(STARTERS.map(async ([title, ids]) => {
+    const found = await Promise.allSettled(ids.map(resolveChannel));     // YouTube is asked once per channel, then it's in our database
+    return { title, channels: found.filter(r => r.status === 'fulfilled').map(r => ({ id: r.value.id, title: r.value.title, thumb: r.value.thumb })) };
+  }));
+  res.json({ groups: groups.filter(g => g.channels.length) });
+}));
+
 app.delete('/api/account', auth, requireUnlock, (req, res) => {
   db.prepare('DELETE FROM parents WHERE id = ?').run(req.parent.id);   // cascades sessions + usage
   res.clearCookie(SESSION_COOKIE, { path: '/' });

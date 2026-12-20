@@ -125,6 +125,13 @@
   .check{display:flex;gap:10px;align-items:center;font-weight:600;margin:10px 0}
   .check input{width:22px;height:22px}
   .big{font-size:64px;text-align:center;margin-top:12vh}
+  .stgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .st{position:relative;background:#ffffff14;border:3px solid transparent;border-radius:16px;padding:12px 2px;color:#fff;font-weight:600;font-size:12.5px;line-height:1.3;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+  .st img{width:64px;height:64px;border-radius:50%}
+  .st.on{border-color:var(--accent);background:#ffffff2b}
+  .st.on::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#222;font-weight:800;line-height:24px;text-align:center}
+  .stbar{position:sticky;bottom:0;margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid #ffffff1f}
+  .btn:disabled{opacity:.5}
   .who{display:flex;align-items:center;gap:10px}
   .who img{width:40px;height:40px;border-radius:50%}
   /* ---- Landing / sign-in page (lp-*) ---- */
@@ -746,9 +753,47 @@ function renderSetPin(first) {
     try {
       const r = await api('/pin', { method: 'POST', body: { pin: p1 } });
       setUnlock(r.parentToken); lsSet(LS_FORGOT, null); me.hasPin = true;
-      renderParent();
+      first && nothingAdded() ? renderStarter() : renderParent();
     } catch (e) { note.textContent = e.message; }
   };
+}
+
+/* ---------------- "Pick a few to start": one-tap channels for a parent who has added nothing yet ---------------- */
+const nothingAdded = () => !me.channels.length && !me.playlists.length && !me.picks.length;
+async function renderStarter() {
+  closePlayer();
+  app.innerHTML = `<div class="panel"><h1 style="margin:0 0 6px">Pick a few to start</h1>
+    <p class="small" style="font-size:16px;margin:0 0 14px">Tap the channels your kids may watch. You can change them at any time in Parent settings.</p>
+    <div id="stList"><p class="small">Loading…</p></div>
+    <p class="small">These are popular channels run by other people, not by us. If one is new to you, have a look at it on YouTube first.</p>
+    <div class="stbar"><div class="note err" id="note" style="margin:0;min-height:0"></div>
+      <div class="row"><button class="btn" id="stGo" style="flex:1" disabled>Start watching</button>
+      <button class="btn ghost" id="stOwn">Add my own</button><button class="btn ghost" id="stSkip">Skip</button></div></div></div>`;
+  const picked = new Set(), go = $('#stGo'), list = $('#stList');
+  $('#stSkip').onclick = renderHome;
+  $('#stOwn').onclick = async () => { if (await ensureUnlocked()) renderParent(); };
+  list.onclick = e => {
+    const b = e.target.closest('[data-st]'); if (!b) return;
+    const id = b.dataset.st, on = !picked.has(id);
+    on ? picked.add(id) : picked.delete(id);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    go.disabled = !picked.size; go.textContent = picked.size ? `Start watching (${picked.size})` : 'Start watching';
+  };
+  go.onclick = async () => {
+    go.disabled = true; $('#note').textContent = '';
+    try {
+      const r = await papi('/settings', { method: 'PUT', body: { channels: [...me.channels.map(c => c.id), ...picked] } });
+      me.settings = r.settings; me.channels = r.channels; me.playlists = r.playlists; me.picks = r.picks;
+      if (lsGet(LS_NEXT) === 'tv') { lsSet(LS_NEXT, null); return renderLinkTv(); }       // came here to link a TV
+      renderHome();
+    } catch (e) { go.disabled = false; if (!e.cancelled && $('#note')) $('#note').textContent = e.message; }
+  };
+  try {
+    const { groups } = await api('/starters');
+    if (!groups.length) throw new Error('empty');
+    list.innerHTML = groups.map(g => `<div class="sec"><h3>${esc(g.title)}</h3><div class="stgrid">${g.channels.map(c =>
+      `<button class="st" data-st="${esc(c.id)}" aria-pressed="false">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ''}<span>${esc(c.title)}</span></button>`).join('')}</div></div>`).join('');
+  } catch (e) { if (e.status !== 401 && list.isConnected) list.innerHTML = '<p class="small">We couldn\'t load the list right now. Tap "Add my own" to add a channel yourself.</p>'; }
 }
 
 async function renderHome() {
@@ -768,7 +813,8 @@ async function renderHome() {
     updateTimer();
     if (timeUp()) return renderTimesUp();
     if (!me.channels.length && !me.playlists.length && !me.picks.length) {
-      $('#msg').textContent = 'No videos yet — a parent can add channels, playlists or videos with ⚙️'; checkShared(); return;
+      $('#msg').innerHTML = `No videos yet.<br><button class="btn" id="stOpen" style="margin-top:14px">Parents: pick a few channels</button>`;
+      $('#stOpen').onclick = renderStarter; checkShared(); return;
     }
     const r = await api('/videos');
     videos = r.videos; me.usage = r.usage; updateTimer();
@@ -1162,7 +1208,7 @@ function renderParent() {
     lsSet(LS_NEXT, null); history.replaceState(null, '', '/');
     return renderLinkTv();
   }
-  renderHome();
+  nothingAdded() ? renderStarter() : renderHome();
 })();
 </script>
 </body>
