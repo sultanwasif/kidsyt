@@ -78,6 +78,14 @@ Logs: `cd /opt/kidsyt && sudo docker compose logs -f`
 Update: `cd /opt/kidsyt && sudo git pull && sudo docker compose up -d --build`
 Backup: copy `/opt/kidsyt/data/kidsyt.db` (stop the container first, or use `sqlite3 kidsyt.db ".backup backup.db"`).
 
+**Emails to parents** (`campaign.js`, texts in `emails/`, images in `public/marketing/images/`). Only counts people unless you add `--test` or `--send`:
+```bash
+sudo docker compose exec kidsyt node campaign.js stats                      # how far parents got with setup
+sudo docker compose exec kidsyt node campaign.js setup --test you@mail.com  # one copy to you
+sudo docker compose exec kidsyt node campaign.js setup --send --limit 50    # the next 50 parents with no videos
+```
+`holiday` instead of `setup` goes only to parents who ticked "Email me tips and news", and needs `MAIL_POSTAL_ADDRESS` in `.env`.
+
 (`deploy/kidsyt.service` is only for running without Docker.)
 
 ---

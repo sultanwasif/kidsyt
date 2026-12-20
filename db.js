@@ -88,6 +88,15 @@ addColumn('channels', 'ids', 'TEXT');                          // video ids from
 addColumn('channels', 'full_at', 'INTEGER NOT NULL DEFAULT 0'); // last full re-check of every video
 addColumn('login_links', 'code_hash', 'TEXT');                 // 6-digit code in emails requested from the phone apps
 addColumn('login_links', 'code_tries', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('parents', 'news_at', 'INTEGER');                     // when the parent ticked "Email me tips and news" (null = no)
+addColumn('parents', 'mail_off_at', 'INTEGER');                 // when they unsubscribed: no campaign emails at all
+addColumn('parents', 'mail_token', 'TEXT');                     // secret in their unsubscribe link
+db.exec(`CREATE TABLE IF NOT EXISTS mail_log (
+  parent_id   INTEGER NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+  campaign    TEXT NOT NULL,
+  sent_at     INTEGER NOT NULL,
+  PRIMARY KEY (parent_id, campaign)
+)`);                                                           // which campaign emails each parent already got (campaign.js)
 addColumn('playlists', 'ids', 'TEXT');
 addColumn('playlists', 'full_at', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS channels_handle ON channels(handle)');

@@ -675,7 +675,7 @@ async function renderLogin(errCode) {
 
     <div class="lp-sec lp-final">
       <h2>Give your kids a safer screen today</h2>
-      <p class="lp-micro">Free · No ads from us · We only use your name and email to save your settings</p>
+      <p class="lp-micro">Free · No ads from us · We use your name and email to run your account. News only if you ask</p>
       <div class="gbtn" id="gbtn2" style="justify-content:center"></div>
       <div class="mail-alt" id="mail2"></div>
     </div>
@@ -909,15 +909,44 @@ function renderTimesUp() {
   };
 }
 
+/* ---------------- Holiday tips and the "Email me tips and news" choice ---------------- */
+// Not offered in the iPhone app: its App Store privacy answers say email is used for app functionality only. Parents who said yes elsewhere can still turn it off there.
+const newsBox = () => iosApp && !me.news ? '' : `<label class="check"><input type="checkbox" data-news ${me.news ? 'checked' : ''}> Email me tips and news</label>
+      <p class="small" style="margin:0">Only now and then. You can turn it off here at any time.</p>`;
+function holidayCard() {
+  if (today() > '2027-01-06' || lsGet('kyt_holiday26')) return '';
+  return `<div class="sec" id="holiday"><h3>🎁 Tips for a calmer holiday</h3>
+      <ul class="small" style="margin:0 0 10px;padding-left:20px;font-size:15px">
+        <li><b>One limit for every screen.</b> Set the daily minutes once under Screen time.</li>
+        <li><b>A holiday playlist.</b> Make one on YouTube with carols and crafts, then paste its link under Playlists.</li>
+        <li><b>Fresh filters.</b> Add words like "horror" or "prank" to hide those videos.</li>
+        <li><b>A new TV?</b> Tap Link a TV under Account and type the code from its screen.</li></ul>
+      ${newsBox()}
+      <button class="btn ghost" id="holidayNo" style="margin-top:12px">Hide this</button></div>`;
+}
+function wireNews() {
+  const boxes = document.querySelectorAll('[data-news]');
+  boxes.forEach(b => b.onchange = async () => {
+    const on = b.checked;
+    try { me.news = (await papi('/news', { method: 'POST', body: { on } })).news; toast(on ? "Thanks! We'll email you tips and news." : "OK, no tips or news emails."); }
+    catch (e) { if (!e.cancelled) toast(e.message); }
+    boxes.forEach(x => x.checked = me.news);
+  });
+  const no = $('#holidayNo');
+  if (no) no.onclick = () => { lsSet('kyt_holiday26', '1'); $('#holiday').remove(); };
+}
+
 function renderParent() {
   closePlayer();
   const s = me.settings;
   let chans = me.channels.slice(), pls = me.playlists.slice(), picks = me.picks.slice();
   const u = me.usage || { seconds: 0 };
+  const hasVideos = chans.length || pls.length || picks.length;      // new parents see "Add a channel" first
   app.innerHTML = `<div class="panel">
     <div class="row phead"><h1 style="margin:0;flex:1">Parent settings</h1><button class="btn" id="done">Save ✓</button></div>
     <div id="fiTip"></div>
     <div id="sharedBox"></div>
+    ${hasVideos ? holidayCard() : ''}
     <div class="sec"><h3>Approved channels</h3><div id="chanList"></div>
       <label>Add a channel</label>
       <div class="row"><input class="in" id="chIn" placeholder="@TechnoGamerzOfficial or channel link" autocapitalize="off" autocorrect="off">
@@ -937,6 +966,7 @@ function renderParent() {
       <button class="btn" id="vAdd">Add</button></div>
       <div class="note" id="vNote"></div>
       <p class="small">Shown under 💖 My picks. On YouTube: open the video → Share → Copy link.</p></div>
+    ${hasVideos ? '' : holidayCard()}
     <div class="sec"><h3>Filters</h3>
       <p class="small" style="margin:0">Apply to channels and playlists. Single videos you add yourself are always shown.</p>
       <label>Hide videos whose title, description or tags contain (comma separated)</label>
@@ -959,6 +989,7 @@ function renderParent() {
       <div class="row" style="margin-top:14px"><button class="btn ghost" id="linkTv">📺 Link a TV</button>
         <button class="btn ghost" id="outOthers">Sign out other devices</button></div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="out">Sign out</button><button class="btn danger" id="del">Delete account</button></div>
+      ${newsBox()}
       <div class="note" id="accNote"></div></div>
     ${iosApp ? `<div class="sec"><h3 id="fiTitle">Face ID</h3><div id="fiBox"><p class="small">Loading…</p></div></div>
       <div class="sec"><h3>Kid lock</h3><p class="small" style="margin:0">Keep your child in Hassle Free TV with Apple's <b>Guided Access</b>:
@@ -984,6 +1015,7 @@ function renderParent() {
       <a class="btn ghost" href="/privacy" style="text-decoration:none">Privacy policy</a>
       <a class="btn ghost" href="/terms" style="text-decoration:none">Terms</a></div></div>`;
   $('#aboutBtn').onclick = showAbout;
+  wireNews();
   if (iosApp) { drawFaceId(); drawShared(); }
   if (phoneApp && !iosApp) $('#pinApp').onclick = () => { renderHome(); phoneApp.pinApp(); };
 

@@ -1,0 +1,17 @@
+{{GREETING}}
+
+Thank you for signing up for Hassle Free TV. I noticed there are no videos in your account yet, so your kids' screen is still empty. Did something go wrong, or did you get stuck?
+
+Adding the first channel is quick:
+
+1. Open https://tv.ehfservices.com and sign in with this email address.
+2. Tap the gear icon to open Parent settings. If you haven't made a parent PIN yet, you'll be asked to create one first.
+3. Under "Add a channel", type a channel's @handle, for example @LEGO or @SciShowKids. Tap Add, then Save.
+
+If it didn't work, or the app isn't what you expected, please reply and tell me what happened. One line is enough. You can also just send me the names of the channels your kids like, and I'll send back the exact handles to type in.
+
+Shigufta
+Hassle Free TV
+
+This is a one-time email about finishing your setup. If you'd rather not get emails like this: {{UNSUBSCRIBE_URL}}
+Hassle Free Services{{POSTAL_SUFFIX}}

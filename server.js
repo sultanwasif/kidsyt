@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import crypto from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { db, HISTORY_DAYS } from './db.js';
+import { sendMail } from './mail.js';
 import {
   resolveChannel, channelVideos, getChannel,
   resolvePlaylist, playlistVideos, getPlaylist,
@@ -64,6 +65,19 @@ app.get('/tv', (req, res) => res.sendFile('index.html', { root: 'public' }));
 app.get('/app-signin', (req, res) => res.sendFile('index.html', { root: 'public' }));
 // Short link to type into the Fire TV "Downloader" app
 app.get('/apk', (req, res) => res.redirect('/downloads/hasslefree-tv.apk'));
+
+// Link at the bottom of our tips and setup emails. GET shows public/unsubscribe.html with a button, because mail scanners open links;
+// the button, and the one-click unsubscribe in Gmail and others, POST to the same address.
+app.post('/unsubscribe', (req, res) => {
+  if (!rateLimit('unsub:' + req.ip, 60, 10 * 60000)) return res.status(429).send('Please try again in a few minutes.');
+  const t = String(req.query.t || '');
+  const ok = t && db.prepare('UPDATE parents SET news_at = NULL, mail_off_at = ? WHERE mail_token = ?').run(now(), t).changes;
+  res.status(ok ? 200 : 404).send(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hassle Free TV</title>
+<body style="max-width:560px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;color:#222">${ok
+    ? "<h1>You're unsubscribed</h1><p>We won't send you tips, news or setup emails. Sign-in emails you ask for still work.</p>"
+    : '<h1>This link didn\'t work</h1><p>Write to <a href="mailto:ehfservices@gmail.com">ehfservices@gmail.com</a> and we\'ll take you off the list.</p>'}
+<p><a href="/">Hassle Free TV</a></p></body></html>`);
+});
 
 /* ---------------- helpers ---------------- */
 const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -199,18 +213,6 @@ app.post('/api/auth/google', wrap(async (req, res) => {
  */
 const LINK_MINUTES = 20;
 const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i;
-const { BREVO_API_KEY, MAIL_FROM = 'tv@ehfservices.com', MAIL_FROM_NAME = 'Hassle Free TV' } = process.env;
-
-async function sendMail(to, subject, html, text) {
-  if (!BREVO_API_KEY) { console.log(`[mail disabled] to=${to} subject="${subject}"\n${text}`); return; }
-  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: MAIL_FROM_NAME, email: MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html, textContent: text })
-  });
-  if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 300)}`);
-}
-
 // Store reviewers can't open our emails, so one demo account (REVIEW_EMAIL) signs in with a fixed code instead. Off unless both are set.
 const REVIEW_EMAIL = (process.env.REVIEW_EMAIL || '').trim().toLowerCase(), REVIEW_CODE = (process.env.REVIEW_CODE || '').trim();
 const reviewOn = !!REVIEW_EMAIL && REVIEW_CODE.length >= 8;
@@ -378,6 +380,7 @@ app.get('/api/me', auth, (req, res) => {
     hasPin: !!p.pin_hash,
     canResetPin: now() - p.session_created < FRESH_LOGIN_MS,
     settings,
+    news: !!p.news_at,
     ...sourcesOf(settings),
     usage: usageFor(p, dayOf(req))
   });
@@ -431,6 +434,14 @@ app.put('/api/settings', auth, requireUnlock, (req, res) => {
   if (b.perChannel !== undefined) next.perChannel = Math.min(50, Math.max(5, parseInt(b.perChannel) || 25));
   db.prepare('UPDATE parents SET settings = ? WHERE id = ?').run(JSON.stringify(next), req.parent.id);
   res.json({ ok: true, settings: next, ...sourcesOf(next) });
+});
+
+// "Email me tips and news": off unless a parent ticks it. news_at records when they agreed.
+app.post('/api/news', auth, requireUnlock, (req, res) => {
+  const on = req.body?.on === true;
+  db.prepare(on ? 'UPDATE parents SET news_at = ?, mail_off_at = NULL WHERE id = ?' : 'UPDATE parents SET news_at = NULL, mail_off_at = ? WHERE id = ?')
+    .run(now(), req.parent.id);
+  res.json({ news: on });
 });
 
 // Look-ups used by Parent settings → "Add". Each costs at most 1 YouTube quota unit.
