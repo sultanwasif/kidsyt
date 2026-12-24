@@ -5,7 +5,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { db, HISTORY_DAYS } from './db.js';
 import { sendMail } from './mail.js';
 import {
-  resolveChannel, channelVideos, getChannel,
+  resolveChannel, channelWithThumb, channelVideos, getChannel,
   resolvePlaylist, playlistVideos, getPlaylist,
   resolveVideo, pickVideos, getPick
 } from './youtube.js';
@@ -476,7 +476,7 @@ const STARTERS = [
 ];
 app.get('/api/starters', auth, wrap(async (req, res) => {
   const groups = await Promise.all(STARTERS.map(async ([title, ids]) => {
-    const found = await Promise.allSettled(ids.map(resolveChannel));     // YouTube is asked once per channel, then it's in our database
+    const found = await Promise.allSettled(ids.map(async id => channelWithThumb(await resolveChannel(id))));  // YouTube is asked once per channel, then it's in our database
     return { title, channels: found.filter(r => r.status === 'fulfilled').map(r => ({ id: r.value.id, title: r.value.title, thumb: r.value.thumb })) };
   }));
   res.json({ groups: groups.filter(g => g.channels.length) });

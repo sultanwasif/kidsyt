@@ -9,7 +9,17 @@
 <meta name="apple-mobile-web-app-title" content="Hassle Free TV">
 <meta name="theme-color" content="#1b1446">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Hassle Free TV</title>
+<title>Hassle Free TV — Kids watch only YouTube channels parents approve | Free</title>
+<meta name="description" content="Free for parents. Approve your child's favourite YouTube channels, set a daily time limit, block Shorts and random videos. Works on Android, iPhone, Google TV and Fire TV.">
+<meta property="og:title" content="Hassle Free TV — Happy kids. Calm parents.">
+<meta property="og:description" content="Your child's favourite YouTube channels — only the ones you approve. No Shorts, no random videos, daily time limit. 100% free.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tv.ehfservices.com/">
+<meta property="og:image" content="https://tv.ehfservices.com/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hassle Free TV: Happy kids. Calm parents. Only YouTube channels parents approve. 100% free.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
@@ -73,7 +83,8 @@
   .inapp #shield,.inapp #pToggle,.inapp #pSeek,.inapp #pTime{display:none}
   .inapp .pctl{justify-content:flex-end}
   .inapp a[target=_blank]{display:none}
-  .ios a[href="/why"],.ios .lp-where{display:none}
+  .ios a[href="/why"],.ios .lp-where,.ios .lp-where1{display:none}   /* App Store: no talk of other platforms */
+  .lp-where1{margin-top:6px}
   .gear.dot{box-shadow:0 0 0 3px var(--accent)}
   .pctl{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#111;flex:none}
   .pctl button{background:#ffffff1f;color:#fff;border:0;border-radius:12px;width:46px;height:42px;font-size:20px;flex:none}
@@ -128,7 +139,8 @@
   .big{font-size:64px;text-align:center;margin-top:12vh}
   .stgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   .st{position:relative;background:#ffffff14;border:3px solid transparent;border-radius:16px;padding:12px 2px;color:#fff;font-weight:600;font-size:12.5px;line-height:1.3;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
-  .st img{width:64px;height:64px;border-radius:50%}
+  .sti{position:relative;width:64px;height:64px;border-radius:50%;background:#ffffff26;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;flex:none;overflow:hidden}
+  .sti img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .st.on{border-color:var(--accent);background:#ffffff2b}
   .st.on::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#222;font-weight:800;line-height:24px;text-align:center}
   .stbar{position:sticky;bottom:0;margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid #ffffff1f}
@@ -628,6 +640,7 @@ async function renderLogin(errCode) {
         <div class="mail-alt" id="mail1"></div>
         <div class="note err">${esc(LOGIN_ERRORS[errCode] || loginNote)}</div>
         <p class="lp-micro"><b>Free for every family.</b> Set up in 2 minutes with ${iosApp ? '' : 'Google or '}your email.</p>
+        <p class="lp-micro lp-where1">Free on Android, iPhone, Google TV &amp; Fire TV</p>
       </div>
       <div class="scene" aria-hidden="true">
         <div class="sticker">FREE!</div>
@@ -677,9 +690,12 @@ async function renderLogin(errCode) {
       <h2>Ready in 3 steps</h2>
       <div class="lp-steps">
         <div><b>Sign in with ${iosApp ? '' : 'Google or '}your email</b>On your phone or computer. It's free and takes a few seconds.</div>
-        <div><b>Add channels you trust</b>Paste a channel like @LEGO, a playlist or a single video.</div>
+        <div><b>Add your child's favourite YouTube channels</b>Paste a channel @handle or link, like @LEGO. In our iPhone and Android apps you can also
+          open a channel in the YouTube app → tap Share → choose Hassle Free TV, then approve it in Parent settings.
+          Only channels you approve ever appear for your child.</div>
         <div><b>Hand over the remote</b>Open the app on your TV or tablet and enjoy a calm, safe list.</div>
       </div>
+      <p class="lead" style="margin:16px auto 0">Hassle Free TV is not a new video library. Your child keeps watching their favourite YouTube channels — only the ones you approve.</p>
     </div>
 
     <div class="lp-sec lp-free">
@@ -690,7 +706,8 @@ async function renderLogin(errCode) {
 
     <div class="lp-sec">
       <h2>Works on your screens</h2>
-      <div class="lp-where"><span>📱 Phone &amp; tablet</span><span>💻 Computer</span><span>📺 Android TV &amp; Google TV</span><span>🔥 Amazon Fire TV</span></div>
+      <div class="lp-where"><span>📺 On TV now: Android TV, Google TV, Amazon Fire TV</span><span>📱 On phones &amp; tablets: Android and iPhone (iOS)</span>
+        <span>💻 On computer: any web browser</span></div>
     </div>
 
     <div class="lp-sec"><div class="story">${window.HF_STORY || ''}</div></div>
@@ -807,7 +824,7 @@ async function renderStarter() {
     const { groups } = await api('/starters');
     if (!groups.length) throw new Error('empty');
     list.innerHTML = groups.map(g => `<div class="sec"><h3>${esc(g.title)}</h3><div class="stgrid">${g.channels.map(c =>
-      `<button class="st" data-st="${esc(c.id)}" aria-pressed="false">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ''}<span>${esc(c.title)}</span></button>`).join('')}</div></div>`).join('');
+      `<button class="st" data-st="${esc(c.id)}" aria-pressed="false"><b class="sti">${esc([...c.title][0] || '?')}${c.thumb ? `<img src="${esc(c.thumb)}" alt="" onerror="this.remove()">` : ''}</b><span>${esc(c.title)}</span></button>`).join('')}</div></div>`).join('');
   } catch (e) { if (e.status !== 401 && list.isConnected) list.innerHTML = '<p class="small">We couldn\'t load the list right now. Tap "Add my own" to add a channel yourself.</p>'; }
 }
 
@@ -946,9 +963,11 @@ function renderLinkTv() {
         autocomplete="off" style="font-size:26px;letter-spacing:4px;text-transform:uppercase">
       <button class="btn" id="go">Link TV</button></div>
       <div class="note" id="note"></div>
+      <p class="small">The code on your TV expires in 10 minutes. If it expired, reopen Hassle Free TV on the TV to get a new code.</p>
       <p class="small">The TV will use your channels, playlists, filters and time limit. To unlink TVs later:
       ⚙️ Parent settings → Sign out other devices.</p></div></div>`;
-  $('#back').onclick = renderHome;
+  // Opened from Parent settings: go back there, still unlocked. Otherwise (e.g. right after signing in to link a TV): the kids' screen.
+  $('#back').onclick = () => parentToken && Date.now() < unlockExp ? renderParent() : renderHome();
   $('#go').onclick = async () => {
     const n = $('#note'); n.className = 'note'; n.textContent = 'Linking…';
     try {

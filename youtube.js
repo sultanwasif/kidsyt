@@ -175,6 +175,18 @@ export async function resolveChannel(input) {
   return getChannel(c.id);
 }
 
+/** Fetches a channel's picture again when we have none saved (1 quota unit, once). */
+export async function channelWithThumb(row) {
+  if (row.thumb) return row;
+  try {
+    const c = (await yt('channels', { part: 'snippet', id: row.id })).items?.[0];
+    const t = c?.snippet?.thumbnails || {};
+    const thumb = (t.default || t.medium || t.high || {}).url;
+    if (thumb) { db.prepare('UPDATE channels SET thumb = ? WHERE id = ?').run(thumb, row.id); return { ...row, thumb }; }
+  } catch {}
+  return row;
+}
+
 /** Latest (up to 50) videos for a channel, shared across all families and refreshed at most every CACHE_MINUTES. */
 export function channelVideos(id) {
   const row = getChannel(id);
