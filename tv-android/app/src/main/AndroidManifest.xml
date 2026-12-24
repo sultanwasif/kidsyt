@@ -36,6 +36,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="tv.ehfservices.com" android:path="/app-signin" />
             </intent-filter>
+            <!-- Share → Hassle Free TV from YouTube: the link waits for a parent to approve it in Parent settings -->
+            <intent-filter android:label="Hassle Free TV">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

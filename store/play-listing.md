@@ -36,6 +36,7 @@ FOR PARENTS
 ON PHONES AND TABLETS
 • Other websites stay blocked: links inside the video player don't open
 • Pin the app from Parent settings, so your child stays in Hassle Free TV
+• Share from YouTube: tap Share on a video, playlist or channel, choose Hassle Free TV, and approve it in Parent settings
 • Full-screen video, portrait or landscape
 
 MADE FOR THE TV REMOTE
@@ -66,6 +67,10 @@ Hassle Free TV is an independent app by Hassle Free Services and is not affiliat
 - Advanced settings → Form factors → **Add Android TV**, upload the TV screenshots and the TV banner (1280×720:
   render `tv-android/app/src/main/res/drawable-xxhdpi/banner.png` larger if asked, or ask Claude for a 1280×720 export).
 - Opt in to Android TV and submit the TV release for TV review.
+
+## Release notes (version 1.1.2)
+New: share from YouTube. Tap Share on a video, playlist or channel in the YouTube app, choose Hassle Free TV,
+then approve it in Parent settings (⚙️). Nothing is added for your kids until you approve it.
 
 ## Release notes (version 1.1)
 Now on phones and tablets! Sign in with Google or email, choose the channels, and let your kids watch right here or on

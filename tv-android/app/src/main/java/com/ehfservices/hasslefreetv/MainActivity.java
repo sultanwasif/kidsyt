@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.UiModeManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -25,6 +26,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
@@ -37,7 +39,12 @@ import androidx.credentials.exceptions.GetCredentialException;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Hassle Free TV for Android: a WebView showing https://tv.ehfservices.com/tv-app on TVs (Android TV / Google TV / Fire TV)
@@ -69,6 +76,7 @@ public class MainActivity extends Activity {
         start = SITE + (tv ? "/tv-app" : "/");
         host = Uri.parse(SITE).getHost();
 
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);      // test builds only: chrome://inspect
         web = new WebView(this);
         web.setBackgroundColor(0xFF1B1446);
         FrameLayout root = new FrameLayout(this);
@@ -116,6 +124,7 @@ public class MainActivity extends Activity {
         });
 
         String link = signInLink(getIntent());
+        if (state == null) saveShared(getIntent());                 // not again when the screen turns
         if (state != null) web.restoreState(state);
         else web.loadUrl(link != null ? link : start);
     }
@@ -141,6 +150,49 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         String link = signInLink(i);
         if (link != null) web.loadUrl(link);
+        else if (saveShared(i)) web.evaluateJavascript("window.kytShared && window.kytShared()", null);
+    }
+
+    /* ---- Share → Hassle Free TV: YouTube links wait here (newest first, at most 20) until a parent adds or removes them ---- */
+    private static final String SHARED = "sharedLinks";
+    private static final Pattern LINK = Pattern.compile("https?://\\S+", Pattern.CASE_INSENSITIVE);
+
+    private SharedPreferences prefs() { return getSharedPreferences("hasslefreetv", MODE_PRIVATE); }
+
+    private JSONArray sharedLinks() {
+        try { return new JSONArray(prefs().getString(SHARED, "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    private void storeShared(JSONArray links) { prefs().edit().putString(SHARED, links.toString()).commit(); }
+
+    /** Saves the YouTube link in a shared text, if this is one. True when a link was saved. */
+    private synchronized boolean saveShared(Intent i) {
+        if (tv || i == null || !Intent.ACTION_SEND.equals(i.getAction())) return false;
+        CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String url = text == null ? null : youTubeLink(text.toString());
+        if (url == null) {
+            Toast.makeText(this, "That isn't a YouTube link. Share a video, playlist or channel from YouTube.", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        JSONArray old = sharedLinks(), links = new JSONArray().put(url);
+        for (int n = 0; n < old.length() && links.length() < 20; n++) {
+            String l = old.optString(n);
+            if (!l.isEmpty() && !l.equals(url)) links.put(l);
+        }
+        storeShared(links);
+        Toast.makeText(this, "YouTube link saved. Parents: tap ⚙️ to approve it.", Toast.LENGTH_LONG).show();
+        return true;
+    }
+
+    /** The first YouTube link in a text, or null. */
+    static String youTubeLink(String text) {
+        Matcher m = LINK.matcher(text);
+        while (m.find()) {
+            Uri u = Uri.parse(m.group());
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            if (h.equals("youtu.be") || h.equals("youtube.com") || h.endsWith(".youtube.com")) return u.toString();
+        }
+        return null;
     }
 
     /** Back on the remote: let the page close the player / PIN pad first; on the home screen, ask before exiting. */
@@ -186,6 +238,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        if (!tv) web.evaluateJavascript("window.kytShared && window.kytShared()", null);
     }
 
     @Override
@@ -277,6 +330,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void pinApp() {
             if (!tv) runOnUiThread(() -> { try { startLockTask(); } catch (RuntimeException ignored) { } });
+        }
+
+        /** Links shared from YouTube, as a JSON array of strings. */
+        @JavascriptInterface
+        public String sharedJson() { return tv ? "[]" : sharedLinks().toString(); }
+
+        @JavascriptInterface
+        public void sharedRemove(String link) {
+            synchronized (MainActivity.this) {
+                JSONArray old = sharedLinks(), links = new JSONArray();
+                for (int n = 0; n < old.length(); n++) if (!old.optString(n).equals(link)) links.put(old.optString(n));
+                storeShared(links);
+            }
         }
 
         @JavascriptInterface

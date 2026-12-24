@@ -252,6 +252,9 @@ const howtoUrl = () => HOWTO_VIDEO ? 'https://www.youtube.com/watch?v=' + HOWTO_
 // Bridge from the phone apps (null in browsers). See tv-android/…/MainActivity.java and ios/App/WebViewController.swift.
 const phoneApp = window.HassleFreeTV && HassleFreeTV.isPhone && HassleFreeTV.isPhone() ? window.HassleFreeTV : null;
 const iosApp = phoneApp && phoneApp.ios ? phoneApp : null;        // iPhone / iPad: also has Face ID and links shared from YouTube
+// Links shared from YouTube: the iPhone app, and the Android app from 1.1.2 (older Android apps have no sharedJson).
+const shareApp = iosApp || (phoneApp && typeof phoneApp.sharedJson === 'function' ? phoneApp : null);
+const sharedLinks = async () => { try { return iosApp ? await iosApp.shared() : JSON.parse(shareApp.sharedJson() || '[]'); } catch { return []; } };
 if (phoneApp) document.documentElement.classList.add('inapp');
 if (iosApp) document.documentElement.classList.add('ios');
 const followLinks = () => phoneApp ? '' : `<a href="${howtoUrl()}" target="_blank" rel="noopener">▶ How to use (video)</a> ·
@@ -900,7 +903,7 @@ async function drawFaceId() {
 }
 // Links a parent sent with Share → Hassle Free TV. Nothing is added until a parent taps Add and then Save.
 async function drawShared() {
-  const list = await iosApp.shared(), box = $('#sharedBox'); if (!box) return;
+  const list = await sharedLinks(), box = $('#sharedBox'); if (!box) return;
   box.innerHTML = list.length ? `<div class="sec"><h3>Shared from YouTube</h3>${list.map((u, i) => `<div class="chan"><div class="n" style="word-break:break-all;font-weight:400">${esc(u)}</div>
     <button class="btn" data-add="${i}">Add</button><button class="x" data-drop="${i}">Remove</button></div>`).join('')}</div>` : '';
   box.onclick = async e => {
@@ -909,15 +912,15 @@ async function drawShared() {
       const [input, btn] = /[?&]v=|youtu\.be\/|\/(shorts|live|embed)\//.test(url) ? ['#vIn', '#vAdd'] : /[?&]list=/.test(url) ? ['#plIn', '#plAdd'] : ['#chIn', '#chAdd'];
       $(input).value = url; $(btn).click(); $(btn).scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
-    await iosApp.sharedRemove(url); drawShared();
+    await shareApp.sharedRemove(url); drawShared();
   };
 }
 let sharedSeen = 0;
 async function checkShared() {
-  if (!iosApp) return;
-  const n = (await iosApp.shared()).length, g = $('#gear');
+  if (!shareApp) return;
+  const n = (await sharedLinks()).length, g = $('#gear');
   if (g) g.classList.toggle('dot', n > 0);
-  if (n > sharedSeen && me) toast('A shared link is waiting. Parents: tap ⚙️');
+  if (n > sharedSeen && me && iosApp) toast('A shared link is waiting. Parents: tap ⚙️');     // the Android app says so itself
   sharedSeen = n;
 }
 window.kytShared = () => { checkShared(); if ($('#sharedBox')) drawShared(); };      // called when the app comes back to the front
@@ -1062,7 +1065,8 @@ function renderParent() {
       <a class="btn ghost" href="/terms" style="text-decoration:none">Terms</a></div></div>`;
   $('#aboutBtn').onclick = showAbout;
   wireNews();
-  if (iosApp) { drawFaceId(); drawShared(); }
+  if (iosApp) drawFaceId();
+  if (shareApp) drawShared();
   if (phoneApp && !iosApp) $('#pinApp').onclick = () => { renderHome(); phoneApp.pinApp(); };
 
   const drawChans = () => {
@@ -1208,7 +1212,8 @@ function renderParent() {
     lsSet(LS_NEXT, null); history.replaceState(null, '', '/');
     return renderLinkTv();
   }
-  nothingAdded() ? renderStarter() : renderHome();
+  // A link shared from YouTube waits behind ⚙️ on the home screen, so don't hide it behind the starter screen.
+  nothingAdded() && !(shareApp && (await sharedLinks()).length) ? renderStarter() : renderHome();
 })();
 </script>
 </body>
