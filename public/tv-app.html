@@ -331,9 +331,10 @@ async function play(v) {
   if (player && player.loadVideoById) { player.loadVideoById(v.id); return; }
   player = new YT.Player('player', {
     host: 'https://www.youtube-nocookie.com', videoId: v.id,
-    playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, origin: location.origin },
+    // controls 0 + disablekb 1: no YouTube buttons (settings, captions, volume) and YouTube ignores the remote; we have our own.
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, controls: 0, disablekb: 1, origin: location.origin },
     events: {
-      onReady: () => $('#psink').focus(),
+      onReady: () => { lockFrame(); $('#psink').focus(); },
       onStateChange: e => {
         playing = e.data === YT.PlayerState.PLAYING;
         $('#pcover').classList.toggle('hidden', e.data !== YT.PlayerState.PAUSED);
@@ -346,6 +347,14 @@ async function play(v) {
     }
   });
 }
+// TV browsers (JioSphere) can move focus with the arrows: never into YouTube's player, where OK would pause and open its menus.
+function lockFrame() {
+  const f = player && player.getIframe && player.getIframe(); if (!f) return;
+  f.tabIndex = -1; f.setAttribute('inert', '');
+}
+window.addEventListener('blur', () => {               // focus went into the player anyway: take it straight back
+  if (!$('#pw').classList.contains('hidden')) setTimeout(() => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') $('#psink').focus(); }, 0);
+});
 function togglePlay() {
   if (!player || !player.getPlayerState) return;
   player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
