@@ -51,3 +51,20 @@ Children don't create accounts and we don't collect personal information from ch
 
 Hassle Free TV is an independent app by Hassle Free Services and is not affiliated with or endorsed by YouTube, Google or Jio. Videos play in YouTube's official embedded player and are subject to the YouTube Terms of Service.
 <!-- /long -->
+
+## Reply to reviewer: video player issue (25 December 2026)
+Paste into the resubmission notes / reply to the JioStore reviewer.
+
+> Thank you for the video. It helped us find the cause, and the issue is now fixed.
+>
+> **What happened:** in the Jio browser, pressing Up on the remote moved focus into YouTube's video player. YouTube then showed its own settings, captions and volume buttons, and the next OK press paused the video through YouTube.
+>
+> **What we changed:** the video player no longer shows any of YouTube's buttons, and the remote can no longer move into the player. The remote now controls the video only through our app:
+> - OK = pause / play (a "Paused" screen appears while paused)
+> - Left / Right = skip 10 seconds
+> - Back = return to the video list
+> - The remote's volume buttons work as normal
+>
+> **Why:** Hassle Free TV is made for children. A child holding the remote should only be able to watch, pause, skip and go back, with no menus to change. Picture quality is still set automatically by YouTube based on the internet speed.
+>
+> The fix is live on our server (the app loads it from there), so no new app file is needed. Please open any video and press Up / Down: nothing from YouTube appears and the video keeps playing.
